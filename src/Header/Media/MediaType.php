@@ -13,40 +13,35 @@
 
 namespace FireHub\Adapter\HTTP\Header\Media;
 
+use FireHub\Core\Type\Media\ {
+    MediaType as MediaTypeContract, Type, Subtype
+};
+use FireHub\Core\Meta\Enum\Media\MediaType as KnownMediaType;
+use FireHub\Foundation\Media\MediaType as FoundationMediaType;
 use FireHub\Adapter\HTTP\Header\Value;
+use FireHub\Foundation\Media\Exception\ {
+    InvalidMediaTypeException, InvalidTypeException, InvalidSubtypeException
+};
 use FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException;
 use FireHub\Runtime;
 
 /**
- * ### HTTP Media Type
+ * ### HTTP media type
  *
- * Represents a complete MIME media type composed of a primary type and a subtype.
+ * Represents an Internet media type as an HTTP header field value.
  *
- * Media types identify the format of a representation, such as application/json, text/html, or image/png.
+ * Delegates media type representation, parsing, and validation to the shared media type implementation.
  *
- * Both components are represented by immutable value objects.
+ * Media type parameters and wildcard media ranges are managed separately.
  *
- * Media types are case-insensitive. Their original casing is preserved for serialization, while equality comparisons
- * use normalized values.
- *
- * This class does not support wildcard media ranges or media parameters.
+ * The original casing is preserved for serialization, while comparisons use normalized lowercase values.
  *
  * <code>
- * use FireHub\Adapter\HTTP\Header\Media\ {
- *     MediaType, Type, Subtype
- * };
- *
- * $media = new MediaType(
- *     new Type('application'),
- *     new Subtype('json')
+ * $header = new MediaType(
+ *     FoundationMediaType::parse('application/json')
  * );
  *
- * $media->value(); // application/json
- *
- * $media = MediaType::parse('text/html');
- *
- * $media->type()->value();    // text
- * $media->subtype()->value(); // html
+ * $header->value(); // application/json
  * </code>
  *
  * @since 1.0.0
@@ -57,134 +52,155 @@ final readonly class MediaType extends Value {
      * ### Constructor
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Header\Media\MediaType::value() To get the serialized media type.
+     * @uses \FireHub\Core\Type\Media\MediaType::value() To retrieve the serialized media type.
      *
-     * @param \FireHub\Adapter\HTTP\Header\Media\Type $type <p>
-     * Primary MIME media type.
-     * </p>
-     * @param \FireHub\Adapter\HTTP\Header\Media\Subtype $subtype <p>
-     * MIME media subtype.
+     * @param \FireHub\Core\Type\Media\MediaType $media_type <p>
+     * Internet media type represented by the HTTP header value.
      * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the header value is invalid.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
      * @return void
      */
     public function __construct (
-        private Type $type,
-        private Subtype $subtype
+        private MediaTypeContract $media_type
     ) {
 
-        parent::__construct($this->value());
+        parent::__construct($media_type->value());
 
     }
 
     /**
-     * ### Parses a serialized media type
-     *
-     * Converts a MIME type/subtype string into structured Type and Subtype value objects.
+     * ### Parses a serialized HTTP media type
      *
      * <code>
-     * $media = MediaType::parse('application/vnd.firehub+json');
+     * $header = MediaType::parse('application/json');
      *
-     * $media->type()->value();    // application
-     * $media->subtype()->value(); // vnd.firehub+json
+     * $header->value(); // application/json
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Str\SB\Delimiter::explode() To split the media type into type and subtype.
-     * @uses \FireHub\Runtime\Arr\Inspection::count() To validate the number of parts.
+     * @uses \FireHub\Foundation\Media\MediaType::parse() To parse the Internet media type.
      *
-     * @param non-empty-string $value <p>
-     * Serialized MIME media type.
+     * @param string $value <p>
+     * Serialized Internet media type.
      * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the header value is invalid.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
-     * @return self Parsed media type.
+     * @return self Parsed HTTP media type.
      */
     public static function parse (string $value):self {
 
-        $parts = Runtime\Str\SB\Delimiter::explode($value, '/', 2);
+        try {
 
-        if (Runtime\Arr\Inspection::count($parts) !== 2)
-            throw new InvalidFieldValueException;
+            return new self(
+                FoundationMediaType::parse($value)
+            );
 
-        /** @var array{0: non-empty-string, 1: non-empty-string} $parts */
-        return new self(
-            new Type($parts[0]),
-            new Subtype($parts[1])
-        );
+        } catch (InvalidMediaTypeException|InvalidTypeException|InvalidSubtypeException $exception) {
+
+            throw new InvalidFieldValueException(
+                'Invalid HTTP media type.',
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * ### Creates an HTTP media type from a known media type
+     *
+     * <code>
+     * $header = MediaType::known(KnownMediaType::APPLICATION_JSON);
+     *
+     * $header->value(); // application/json
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses self::parse() To parse the predefined media type.
+     *
+     * @param \FireHub\Core\Meta\Enum\Media\MediaType $media_type <p>
+     * Predefined Internet media type.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the header value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return self HTTP media type.
+     */
+    public static function known (KnownMediaType $media_type):self {
+
+        return self::parse($media_type->value);
+
+    }
+
+    /**
+     * ### Returns the underlying Internet media type
+     *
+     * <code>
+     * $header = MediaType::parse('application/json');
+     *
+     * $header->mediaType()->value(); // application/json
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return \FireHub\Core\Type\Media\MediaType Underlying Internet media type.
+     */
+    public function mediaType ():MediaTypeContract {
+
+        return $this->media_type;
 
     }
 
     /**
      * ### Returns the primary media type
      *
-     * Returns the primary MIME type component.
-     *
      * <code>
-     * $media = MediaType::parse('application/json');
+     * $header = MediaType::parse('application/json');
      *
-     * $media->type()->value(); // application
+     * $header->type()->value(); // application
      * </code>
      *
      * @since 1.0.0
      *
-     * @return \FireHub\Adapter\HTTP\Header\Media\Type Primary media type.
+     * @uses \FireHub\Core\Type\Media\MediaType::type() To retrieve the primary media type.
+     *
+     * @return \FireHub\Core\Type\Media\Type Primary media type.
      */
     public function type ():Type {
 
-        return $this->type;
+        return $this->media_type->type();
 
     }
 
     /**
      * ### Returns the media subtype
      *
-     * Returns the MIME subtype component.
-     *
      * <code>
-     * $media = MediaType::parse('application/json');
+     * $header = MediaType::parse('application/json');
      *
-     * $media->subtype()->value(); // json
+     * $header->subtype()->value(); // json
      * </code>
      *
      * @since 1.0.0
      *
-     * @return \FireHub\Adapter\HTTP\Header\Media\Subtype Media subtype.
+     * @uses \FireHub\Core\Type\Media\MediaType::subtype() To retrieve the media subtype.
+     *
+     * @return \FireHub\Core\Type\Media\Subtype Media subtype.
      */
     public function subtype ():Subtype {
 
-        return $this->subtype;
-
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <code>
-     * $media = new MediaType(
-     *     new Type('application'),
-     *     new Subtype('json')
-     * );
-     *
-     * $media->value(); // application/json
-     * </code>
-     *
-     * @since 1.0.0
-     *
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Type::value() To get the primary type.
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Subtype::value() To get the subtype.
-     */
-    public function value ():string {
-
-        return $this->type->value() . '/' . $this->subtype->value();
+        return $this->media_type->subtype();
 
     }
 
@@ -193,15 +209,12 @@ final readonly class MediaType extends Value {
      *
      * @since 1.0.0
      *
-     * @return array{\FireHub\Adapter\HTTP\Header\Media\Type, \FireHub\Adapter\HTTP\Header\Media\Subtype} Components
-     * used for comparison.
+     * @uses \FireHub\Adapter\HTTP\Header\Value::value() To retrieve the serialized HTTP header value.
+     * @uses \FireHub\Runtime\Str\SB\Casing::toLower() To normalize the media type.
      */
-    protected function comparisonValue ():array {
+    protected function comparisonValue ():string {
 
-        return [
-            $this->type,
-            $this->subtype
-        ];
+        return Runtime\Str\SB\Casing::toLower($this->value());
 
     }
 

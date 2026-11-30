@@ -16,34 +16,35 @@ namespace FireHub\Adapter\HTTP\Header\Media;
 use FireHub\Core\Meta\Enum\Media\ {
     MediaType as KnownMediaType, Type as KnownType
 };
+use FireHub\Core\Type\Media\ {
+    MediaType as MediaTypeContract,
+    Type as TypeContract,
+    Subtype as SubtypeContract
+};
+use FireHub\Foundation\Media\ {
+    Type, Subtype
+};
 use FireHub\Adapter\HTTP\Header\Value;
+use FireHub\Foundation\Media\Exception\ {
+    InvalidTypeException, InvalidSubtypeException
+};
 use FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException;
 use FireHub\Runtime;
 
 /**
- * ### HTTP Media Range
+ * ### HTTP media range
  *
  * Represents a media range used in HTTP content negotiation.
  *
- * A media range identifies one or more acceptable media types and supports three forms: a specific media type, all
- * subtypes of a primary type, or all media types.
+ * A media range identifies one or more acceptable Internet media types. Supports exact media types, primary type
+ * wildcards, and global wildcards.
  *
- * Supported forms:
+ * Media ranges are case-insensitive. The original casing is preserved for serialization, while comparisons use
+ * normalized lowercase values.
  *
- * - application/json
- * - application/*
- * - *\/*
- *
- * Media ranges are case-insensitive. Original casing is preserved for serialization, while equality comparisons use
- * normalized values.
- *
- * This class represents only the type/subtype range. Media parameters and quality preferences are managed separately.
+ * Media parameters and quality preferences are managed separately.
  *
  * <code>
- * use FireHub\Adapter\HTTP\Header\Media\ {
- *     Range, Type, Subtype
- * };
- *
  * $range = new Range(
  *     new Type('application'),
  *     new Subtype('json')
@@ -54,13 +55,11 @@ use FireHub\Runtime;
  * $range = new Range(new Type('application'));
  *
  * $range->value(); // application/*
- *
- * $range = new Range;
- *
- * $range->value(); // *\/*
  * </code>
  *
  * @since 1.0.0
+ *
+ * @link https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
  */
 final readonly class Range extends Value {
 
@@ -68,31 +67,31 @@ final readonly class Range extends Value {
      * ### Constructor
      * @since 1.0.0
      *
-     * @uses \FireHub\Core\Type\ValueObject::guard() To validate the media range.
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Range::value() To get the serialized media range.
+     * @uses \FireHub\Core\Type\ValueObject::guard() To validate the media range structure.
+     * @uses self::value() To serialize the media range.
      *
-     * @param null|\FireHub\Adapter\HTTP\Header\Media\Type $type [optional] <p>
-     * Primary MIME media type, or null to match all types.
+     * @param null|\FireHub\Core\Type\Media\Type $type [optional] <p>
+     * Primary media type, or null to match all primary media types.
      * </p>
-     * @param null|\FireHub\Adapter\HTTP\Header\Media\Subtype $subtype [optional] <p>
-     * MIME media subtype, or null to match all subtypes.
+     * @param null|\FireHub\Core\Type\Media\Subtype $subtype [optional] <p>
+     * Media subtype, or null to match all subtypes.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If a subtype is provided without a
-     * primary type.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media range or HTTP header
+     * field value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
      * @return void
      */
     public function __construct (
-        private ?Type $type = null,
-        private ?Subtype $subtype = null
+        private ?TypeContract $type = null,
+        private ?SubtypeContract $subtype = null
     ) {
 
         $this->guard(
-            fn() => $this->type !== null || $this->subtype === null,
-            fn() => new InvalidFieldValueException(
+            fn():bool => $this->type !== null || $this->subtype === null,
+            fn():InvalidFieldValueException => new InvalidFieldValueException(
                 'A media range cannot specify a subtype without a primary type.'
             )
         );
@@ -102,19 +101,19 @@ final readonly class Range extends Value {
     }
 
     /**
-     * ### Creates a Wildcard Media Range
+     * ### Creates a global wildcard media range
      *
-     * Creates a media range matching any primary media type and any subtype.
+     * Creates a media range matching all Internet media types.
      *
      * <code>
      * $range = Range::any();
      *
-     * $range->value(); // * / * (without spaces)
+     * $range->isAny(); // true
      * </code>
      *
      * @since 1.0.0
      *
-     * @return self Wildcard media range.
+     * @return self Global wildcard media range.
      */
     public static function any ():self {
 
@@ -123,9 +122,45 @@ final readonly class Range extends Value {
     }
 
     /**
-     * ### Creates a Range from a Known Media Type
+     * ### Creates an exact media range
      *
-     * Creates an exact media range from a predefined MIME media type.
+     * Creates a media range from an existing Internet media type.
+     *
+     * <code>
+     * $media = FoundationMediaType::parse('application/json');
+     *
+     * $range = Range::exact($media);
+     *
+     * $range->value(); // application/json
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Core\Type\Media\MediaType::type() To retrieve the primary media type.
+     * @uses \FireHub\Core\Type\Media\MediaType::subtype() To retrieve the media subtype.
+     *
+     * @param \FireHub\Core\Type\Media\MediaType $media <p>
+     * Internet media type.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media range or HTTP header
+     * field value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return self Exact media range.
+     */
+    public static function exact (MediaTypeContract $media):self {
+
+        return new self(
+            $media->type(),
+            $media->subtype()
+        );
+
+    }
+
+    /**
+     * ### Creates a range from a known media type
      *
      * <code>
      * $range = Range::known(KnownMediaType::APPLICATION_JSON);
@@ -135,13 +170,14 @@ final readonly class Range extends Value {
      *
      * @since 1.0.0
      *
-     * @uses self::parse() To parse the known media type.
+     * @uses self::parse() To parse the predefined media type.
      *
      * @param \FireHub\Core\Meta\Enum\Media\MediaType $media_type <p>
-     * Predefined MIME media type.
+     * Predefined Internet media type.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media type is invalid.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media range or HTTP header
+     * field value is invalid.
      * @throws \FireHub\Core\Exception\FireHubException If validation fails.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
@@ -154,15 +190,11 @@ final readonly class Range extends Value {
     }
 
     /**
-     * ### Creates a Range for a Primary Media Type
+     * ### Creates a range for a known primary media type
      *
-     * Creates a wildcard media range matching all subtypes of the specified primary media type.
+     * Creates a media range matching all subtypes of the specified primary media type.
      *
      * <code>
-     * $range = Range::knownType(KnownType::APPLICATION);
-     *
-     * $range->value(); // application/*
-     *
      * $range = Range::knownType(KnownType::IMAGE);
      *
      * $range->value(); // image/*
@@ -170,18 +202,19 @@ final readonly class Range extends Value {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Type::known() To create the primary media type.
+     * @uses \FireHub\Foundation\Media\Type::known()
+     * To create the primary media type.
      *
      * @param \FireHub\Core\Meta\Enum\Media\Type $type <p>
      * Predefined primary media type.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If a subtype is provided without a
-     * primary type.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media range or HTTP header
+     * field value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
-     * @return self Media range matching all subtypes.
+     * @return self Primary type wildcard media range.
      */
     public static function knownType (KnownType $type):self {
 
@@ -192,117 +225,209 @@ final readonly class Range extends Value {
     /**
      * ### Parses a serialized media range
      *
-     * Converts a media range string into structured primary type and subtype components.
-     *
      * <code>
-     * $range = Range::parse('application/json');
-     *
-     * $range->value(); // application/json
-     *
-     * $range = Range::parse('application/*');
-     *
-     * $range->value(); // application/*
-     *
-     * $range = Range::parse('*' . '/*');
-     *
-     * $range->value(); // *\/*
+     * Range::parse('application/json');
+     * Range::parse('application/*');
+     * Range::parse('*'.'/*');
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Str\SB\Delimiter::explode() To split the media range.
-     * @uses \FireHub\Runtime\Arr\Inspection::count() To validate the number of parts.
+     * @uses \FireHub\Runtime\Str\SB\Delimiter::explode() To separate the media range components.
+     * @uses \FireHub\Runtime\Arr\Inspection::count() To validate the number of components.
      *
-     * @param non-empty-string $value <p>
+     * @param string $value <p>
      * Serialized HTTP media range.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media range is invalid.
-     * @throws \FireHub\Core\Exception\FireHubException If component validation fails.
-     * @throws \FireHub\Core\Type\Exception\ValueObjectException If an invalid guard exception is returned.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the media range or HTTP header
+     * field value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If validation fails.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
      * @return self Parsed media range.
      */
     public static function parse (string $value):self {
 
-        if ($value === '*/*') return new self;
+        if ($value === '*/*')
+            return self::any();
 
-        /** @var array{0: non-empty-string, 1: non-empty-string} $parts */
         $parts = Runtime\Str\SB\Delimiter::explode($value, '/', 2);
 
-        if (Runtime\Arr\Inspection::count($parts) !== 2 || $parts[0] === '' || $parts[1] === '')
+        if (Runtime\Arr\Inspection::count($parts) !== 2)
             throw new InvalidFieldValueException(
                 'Invalid HTTP media range.'
             );
 
-        if ($parts[0] === '*')
+        [$type, $subtype] = $parts;
+
+        if ($type === '' || $subtype === '')
+            throw new InvalidFieldValueException(
+                'Invalid HTTP media range.'
+            );
+
+        if ($type === '*')
             throw new InvalidFieldValueException(
                 'A wildcard primary type requires a wildcard subtype.'
             );
 
-        return new self(
-            new Type($parts[0]),
-            $parts[1] === '*' ? null : new Subtype($parts[1])
-        );
+        try {
+
+            return new self(
+                new Type($type),
+                $subtype === '*' ? null : new Subtype($subtype)
+            );
+
+        } catch (InvalidTypeException|InvalidSubtypeException $exception) {
+
+            throw new InvalidFieldValueException(
+                'Invalid HTTP media range.',
+                previous: $exception
+            );
+
+        }
 
     }
 
     /**
-     * ### Checks whether a media type matches this range
+     * ### Checks whether an Internet media type matches this range
      *
-     * Determines whether the specified media type is included in the range.
+     * Compares media type components independently of their concrete value object implementations.
      *
      * <code>
      * $range = Range::parse('image/*');
      *
-     * $range->matches(MediaType::parse('image/png')); // true
-     * $range->matches(MediaType::parse('text/html')); // false
+     * $range->matches(
+     *     FoundationMediaType::parse('image/png')
+     * ); // true
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Type::equals() To compare primary media types.
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Subtype::equals() To compare media subtypes.
+     * @uses \FireHub\Runtime\Str\SB\Casing::toLower() To normalize the media type components.
      *
-     * @param \FireHub\Adapter\HTTP\Header\Media\MediaType $media <p>
-     * Concrete media type to match against this range.
+     * @param \FireHub\Core\Type\Media\MediaType $media <p>
+     * Internet media type to match against this range.
      * </p>
      *
-     * @return bool True if the media type matches this range.
+     * @return bool True if the media type matches this range, false otherwise.
      */
-    public function matches (MediaType $media):bool {
+    public function matches (MediaTypeContract $media):bool {
 
         if ($this->type === null)
             return true;
 
-        if (!$this->type->equals($media->type()))
+        if (
+            Runtime\Str\SB\Casing::toLower($this->type->value())
+            !== Runtime\Str\SB\Casing::toLower($media->type()->value())
+        )
             return false;
 
         return $this->subtype === null
-            || $this->subtype->equals($media->subtype());
+            || Runtime\Str\SB\Casing::toLower($this->subtype->value())
+            === Runtime\Str\SB\Casing::toLower($media->subtype()->value());
+
+    }
+
+    /**
+     * ### Checks whether this range matches all media types
+     *
+     * <code>
+     * Range::any()->isAny();              // true
+     * Range::parse('image/*')->isAny();   // false
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return bool True if this is a global wildcard media range, false otherwise.
+     */
+    public function isAny ():bool {
+
+        return $this->type === null;
+
+    }
+
+    /**
+     * ### Checks whether this range contains a wildcard
+     *
+     * <code>
+     * Range::any()->isWildcard();                     // true
+     * Range::parse('image/*')->isWildcard();          // true
+     * Range::parse('image/png')->isWildcard();        // false
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return bool True if the media range contains a wildcard, false otherwise.
+     */
+    public function isWildcard ():bool {
+
+        return $this->subtype === null;
+
+    }
+
+    /**
+     * ### Checks whether this range represents an exact media type
+     *
+     * <code>
+     * Range::parse('application/json')->isExact(); // true
+     * Range::parse('application/*')->isExact();    // false
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return bool True if this is an exact media range, false otherwise.
+     */
+    public function isExact ():bool {
+
+        return $this->subtype !== null;
+
+    }
+
+    /**
+     * ### Returns the media range specificity
+     *
+     * Returns the structural specificity of the media range:
+     *
+     * - 0: Global wildcard.
+     * - 1: Primary type wildcard.
+     * - 2: Exact media type.
+     *
+     * Media parameters and quality preferences are not considered.
+     *
+     * <code>
+     * Range::any()->specificity();                     // 0
+     * Range::parse('image/*')->specificity();          // 1
+     * Range::parse('image/png')->specificity();        // 2
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return int<0, 2> Structural media range specificity.
+     */
+    public function specificity ():int {
+
+        return match (true) {
+            $this->type === null => 0,
+            $this->subtype === null => 1,
+            default => 2
+        };
 
     }
 
     /**
      * ### Returns the primary media type
      *
-     * Returns null when the range matches all primary media types.
-     *
      * <code>
-     * $range = Range::parse('application/*');
-     *
-     * $range->type()?->value(); // application
-     *
-     * $range = Range::parse('*' . '/*');
-     *
-     * $range->type(); // null
+     * Range::parse('image/*')->type()?->value(); // image
+     * Range::any()->type();                     // null
      * </code>
      *
      * @since 1.0.0
      *
-     * @return null|\FireHub\Adapter\HTTP\Header\Media\Type Primary media type.
+     * @return null|\FireHub\Core\Type\Media\Type Primary media type, or null if all primary media types are matched.
      */
-    public function type ():?Type {
+    public function type ():?TypeContract {
 
         return $this->type;
 
@@ -311,23 +436,16 @@ final readonly class Range extends Value {
     /**
      * ### Returns the media subtype
      *
-     * Returns null when the range matches all subtypes.
-     *
      * <code>
-     * $range = Range::parse('application/json');
-     *
-     * $range->subtype()?->value(); // json
-     *
-     * $range = Range::parse('application/*');
-     *
-     * $range->subtype(); // null
+     * Range::parse('image/png')->subtype()?->value(); // png
+     * Range::parse('image/*')->subtype();             // null
      * </code>
      *
      * @since 1.0.0
      *
-     * @return null|\FireHub\Adapter\HTTP\Header\Media\Subtype Media subtype.
+     * @return null|\FireHub\Core\Type\Media\Subtype Media subtype, or null if all subtypes are matched.
      */
-    public function subtype ():?Subtype {
+    public function subtype ():?SubtypeContract {
 
         return $this->subtype;
 
@@ -337,36 +455,22 @@ final readonly class Range extends Value {
      * {@inheritDoc}
      *
      * <code>
-     * $range = new Range(
-     *     new Type('application'),
-     *     new Subtype('json')
-     * );
-     *
-     * $range->value(); // application/json
-     *
-     * $range = new Range(
-     *     new Type('application')
-     * );
-     *
-     * $range->value(); // application/*
-     *
-     * $range = new Range;
-     *
-     * $range->value(); // *\/*
+     * Range::parse('image/png')->value(); // image/png
+     * Range::parse('image/*')->value();   // image/*
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Type::value() To serialize the primary type.
-     * @uses \FireHub\Adapter\HTTP\Header\Media\Subtype::value() To serialize the subtype.
+     * @uses \FireHub\Core\Type\Media\Type::value() To serialize the primary media type.
+     * @uses \FireHub\Core\Type\Media\Subtype::value() To serialize the media subtype.
      *
      * @return non-empty-string Serialized HTTP media range.
      */
     public function value ():string {
 
         return ($this->type?->value() ?? '*')
-            . '/'
-            . ($this->subtype?->value() ?? '*');
+            .'/'
+            .($this->subtype?->value() ?? '*');
 
     }
 
@@ -376,6 +480,8 @@ final readonly class Range extends Value {
      * @since 1.0.0
      *
      * @uses \FireHub\Runtime\Str\SB\Casing::toLower() To normalize the media range.
+     *
+     * @return string Normalized HTTP media range.
      */
     protected function comparisonValue ():string {
 
