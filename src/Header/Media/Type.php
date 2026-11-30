@@ -14,7 +14,7 @@
 namespace FireHub\Adapter\HTTP\Header\Media;
 
 use FireHub\Core\Type\ValueObject;
-use FireHub\Adapter\HTTP\Header\Media\Known\Type as KnownType;
+use FireHub\Core\Meta\Enum\Media\Type as KnownType;
 use FireHub\Adapter\HTTP\Header\Exception\InvalidFieldNameException;
 use FireHub\Runtime;
 
@@ -87,7 +87,7 @@ final readonly class Type extends ValueObject {
      *
      * <code>
      * use FireHub\Adapter\HTTP\Header\Media\Type;
-     * use FireHub\Adapter\HTTP\Header\Media\Known\Type as KnownType;
+     * use FireHub\Core\Meta\Enum\Media\Type as KnownType;
      *
      * $type = Type::known(KnownType::APPLICATION);
      *
@@ -100,7 +100,7 @@ final readonly class Type extends ValueObject {
      *
      * @since 1.0.0
      *
-     * @param \FireHub\Adapter\HTTP\Header\Media\Known\Type $type <p>
+     * @param \FireHub\Core\Meta\Enum\Media\Type $type <p>
      * Predefined primary MIME media type.
      * </p>
      *

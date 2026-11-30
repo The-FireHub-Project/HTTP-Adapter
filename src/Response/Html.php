@@ -14,12 +14,13 @@
 namespace FireHub\Adapter\HTTP\Response;
 
 use FireHub\Core\Type\Str\Encoding;
+use FireHub\Core\Meta\Enum\Media\MediaType as KnownMediaType;
 use FireHub\Adapter\HTTP\ {
     Body, Response
 };
 use FireHub\Adapter\HTTP\Header\ {
     Content\Type as ContentType,
-    Media\Known\MediaType as KnownMediaType, Media\MediaType,
+    Media\MediaType,
     Parameter\Charset,
     Attributes
 };

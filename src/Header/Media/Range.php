@@ -13,10 +13,10 @@
 
 namespace FireHub\Adapter\HTTP\Header\Media;
 
-use FireHub\Adapter\HTTP\Header\Value;
-use FireHub\Adapter\HTTP\Header\Media\Known\ {
+use FireHub\Core\Meta\Enum\Media\ {
     MediaType as KnownMediaType, Type as KnownType
 };
+use FireHub\Adapter\HTTP\Header\Value;
 use FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException;
 use FireHub\Runtime;
 
@@ -137,7 +137,7 @@ final readonly class Range extends Value {
      *
      * @uses self::parse() To parse the known media type.
      *
-     * @param \FireHub\Adapter\HTTP\Header\Media\Known\MediaType $media_type <p>
+     * @param \FireHub\Core\Meta\Enum\Media\MediaType $media_type <p>
      * Predefined MIME media type.
      * </p>
      *
@@ -172,7 +172,7 @@ final readonly class Range extends Value {
      *
      * @uses \FireHub\Adapter\HTTP\Header\Media\Type::known() To create the primary media type.
      *
-     * @param \FireHub\Adapter\HTTP\Header\Media\Known\Type $type <p>
+     * @param \FireHub\Core\Meta\Enum\Media\Type $type <p>
      * Predefined primary media type.
      * </p>
      *

@@ -13,12 +13,13 @@
 
 namespace FireHub\Adapter\HTTP\Response;
 
+use FireHub\Core\Meta\Enum\Media\MediaType as KnownMediaType;
 use FireHub\Adapter\HTTP\ {
     Body, Response
 };
 use FireHub\Adapter\HTTP\Header\ {
     Content\Type as ContentType,
-    Media\Known\MediaType as KnownMediaType, Media\MediaType
+    Media\MediaType
 };
 use FireHub\Adapter\HTTP\Response\Status\Standard;
 
