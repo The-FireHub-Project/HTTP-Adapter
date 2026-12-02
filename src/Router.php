@@ -18,8 +18,8 @@ use FireHub\Adapter\HTTP\Request\ {
     Method
 };
 use FireHub\Adapter\HTTP\Response\ {
-    Status\Standard as ResponseStatus,
-    Headers
+    Resolver\Chain, Status\Standard as ResponseStatus,
+    Headers, Resolver
 };
 use FireHub\Adapter\HTTP\Header\Allow;
 use FireHub\Adapter\HTTP\Router\ {
@@ -86,16 +86,19 @@ final class Router implements Handler {
      * @param null|\FireHub\Adapter\HTTP\Router\Storage $storage [optional] <p>
      * Route storage implementation, or null to use the default map-based storage.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Response\Resolver $resolver [optional] <p>
+     * Response resolver responsible for converting route action results into HTTP responses.
+     * </p>
      *
      * @return void
      */
-    public function __construct (?Storage $storage = null) {
+    public function __construct (?Storage $storage = null, Resolver $resolver = new Chain) {
 
         $this->storage = $storage ?? new Map;
 
         $this->matcher = new Matcher($this->storage);
 
-        $this->dispatcher = new Dispatcher;
+        $this->dispatcher = new Dispatcher($resolver);
 
     }
 

@@ -7,7 +7,7 @@
  * @copyright 2026-present The FireHub Project - All rights reserved
  * @license https://opensource.org/license/Apache-2-0 Apache License, Version 2.0
  *
- * @php-version >=8.2
+ * @php-version >=8.5
  * @package Adapter\HTTP
  */
 
@@ -17,6 +17,9 @@ use FireHub\Adapter\HTTP\Middleware\Pipeline;
 use FireHub\Adapter\HTTP\ {
     Controller, ExecutionContext, Response
 };
+use FireHub\Adapter\HTTP\Response\ {
+    Resolver\Chain, Resolver
+};
 use FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException;
 use FireHub\Runtime;
 use Closure;
@@ -24,18 +27,23 @@ use Closure;
 /**
  * ### Dispatches matched HTTP routes
  *
- * Executes the handler associated with a matched HTTP route and resolves its returned value into an HTTP response.
+ * Executes the handler associated with a matched HTTP route and delegates its returned value to the configured
+ * response resolver.
  *
  * Closure handlers are invoked directly.
  *
  * Controller handlers are resolved through the current HTTP execution dependency injection scope.
  *
- * Route middleware always receives a resolved HTTP response from the route execution.
+ * Action results are converted into HTTP responses before being returned through the route middleware pipeline.
  *
  * The dispatcher does not perform route matching, HTTP method validation, response serialization, or HTTP response
- * emission.
+ * emission directly.
  *
  * <code>
+ * $dispatcher = new Dispatcher(
+ *     new Chain($view_resolver)
+ * );
+ *
  * $response = $dispatcher->dispatch(
  *     $match,
  *     $context
@@ -43,8 +51,24 @@ use Closure;
  * </code>
  *
  * @since 1.0.0
+ *
+ * @since 1.0.0
  */
 final readonly class Dispatcher {
+
+    /**
+     * ### Constructor
+     * @since 1.0.0
+     *
+     * @param \FireHub\Adapter\HTTP\Response\Resolver $resolver [optional] <p>
+     * Response resolver responsible for converting route action results into HTTP responses.
+     * </p>
+     *
+     * @return void
+     */
+    public function __construct (
+        private Resolver $resolver = new Chain
+    ) {}
 
     /**
      * ### Dispatches a matched HTTP route
@@ -76,6 +100,8 @@ final readonly class Dispatcher {
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the resolved controller or its
      * action is invalid.
+     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If the returned action
+     * result is not supported by the configured response resolver.
      *
      * @return \FireHub\Adapter\HTTP\Response Resolved HTTP response.
      */
@@ -101,11 +127,15 @@ final readonly class Dispatcher {
     /**
      * ### Executes and resolves a matched route handler
      *
-     * Creates the route action execution context, invokes the matched handler, and resolves its returned value into
-     * an HTTP response.
+     * Creates the route action execution context, invokes the matched handler, and delegates its returned value to
+     * the configured response resolver.
+     *
+     * Response resolution is performed within the current HTTP execution context before the resulting response is
+     * returned through the middleware pipeline.
      * @since 1.0.0
      *
      * @uses self::invoke() To invoke the matched route handler.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the returned action result.
      *
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
      * Matched HTTP route.
@@ -115,6 +145,8 @@ final readonly class Dispatcher {
      * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the route handler is invalid.
+     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If the returned action
+     * result is not supported by the configured response resolver.
      *
      * @return \FireHub\Adapter\HTTP\Response Resolved HTTP response.
      */
@@ -125,18 +157,13 @@ final readonly class Dispatcher {
             $match
         );
 
-        $response = $this->invoke(
+        $result = $this->invoke(
             $match,
             $context,
             $action_context
         );
 
-        if (!$response instanceof Response)
-            throw new InvalidRouteHandlerException(
-                'The route handler must return an HTTP response.'
-            );
-
-        return $response;
+        return $this->resolver->resolve($result, $context);
 
     }
 
