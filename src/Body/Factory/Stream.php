@@ -69,13 +69,7 @@ final readonly class Stream implements Factory {
     }
 
     /**
-     * ### Creates a stream-based HTTP body
-     *
-     * Writes the supplied content into a temporary stream and rewinds it before creating the HTTP body.
-     *
-     * Partial writes are handled until the entire content has been written.
-     *
-     * Both textual and binary content are supported, including empty strings.
+     * {@inheritDoc}
      *
      * <code>
      * $factory = new Stream;
@@ -93,10 +87,6 @@ final readonly class Stream implements Factory {
      * @uses \FireHub\Foundation\IO\Stream\Temporary::close() To release the stream if body creation fails.
      * @uses \FireHub\Runtime\Str\SB\Inspection::length() To determine the content length.
      * @uses \FireHub\Runtime\Str\SB\Access::part() To read the content in chunks.
-     *
-     * @param string $content <p>
-     * Prepared content to be stored within the HTTP body.
-     * </p>
      *
      * @throws \FireHub\Foundation\IO\Stream\Exception\StreamException If a stream operation fails.
      * @throws \FireHub\Adapter\HTTP\Body\Exception\InvalidStreamBodyException If the created stream is invalid.
