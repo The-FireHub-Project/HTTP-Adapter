@@ -189,6 +189,7 @@ final readonly class Dispatcher {
 
         } else {
 
+            /** @var array $handler */
             [$class, $method] = $handler;
 
         }
