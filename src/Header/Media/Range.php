@@ -259,6 +259,7 @@ final readonly class Range extends Value {
                 'Invalid HTTP media range.'
             );
 
+        /** @var array{non-empty-string, non-empty-string} $parts */
         [$type, $subtype] = $parts;
 
         if ($type === '' || $subtype === '')

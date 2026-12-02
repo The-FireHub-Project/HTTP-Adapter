@@ -189,7 +189,7 @@ final readonly class Dispatcher {
 
         } else {
 
-            /** @var array $handler */
+            /** @var array{class-string<\FireHub\Adapter\HTTP\Controller>, non-empty-string} $handler */
             [$class, $method] = $handler;
 
         }
