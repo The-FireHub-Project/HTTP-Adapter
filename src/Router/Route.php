@@ -7,13 +7,14 @@
  * @copyright 2026-present The FireHub Project - All rights reserved
  * @license https://opensource.org/license/Apache-2-0 Apache License, Version 2.0
  *
- * @php-version >=8.2
+ * @php-version >=8.4
  * @package Adapter\HTTP
  */
 
 namespace FireHub\Adapter\HTTP\Router;
 
 use FireHub\Adapter\HTTP\Request\Method;
+use FireHub\Adapter\HTTP\Response\Metadata;
 use FireHub\Adapter\HTTP\Router\Route\Name;
 use FireHub\Runtime;
 use Closure;
@@ -29,8 +30,11 @@ use Closure;
  * <code>
  * $route = new Route(
  *     Standard::GET,
- *     new Pattern('/users/{id}'),
- *     UserController::class
+ *     new Pattern('/users'),
+ *     UserController::class,
+ *     response_metadata: new Metadata(
+ *         content_language: \FireHub\Adapter\HTTP\Header\Content\Language::parse('en-US')
+ *     )
  * );
  *
  * $route->method();
@@ -41,7 +45,7 @@ use Closure;
  * @since 1.0.0
  *
  * @phpstan-type RouteHandler (
- *     Closure(\FireHub\Adapter\HTTP\Router\ActionContext):\FireHub\Adapter\HTTP\Response
+ *     Closure(\FireHub\Adapter\HTTP\Router\ActionContext):mixed
  *     | class-string<\FireHub\Adapter\HTTP\Controller>
  *     | array{class-string<\FireHub\Adapter\HTTP\Controller>, non-empty-string}
  * )
@@ -85,6 +89,9 @@ final readonly class Route {
      * @param array<non-empty-string, \FireHub\Adapter\HTTP\Router\Constraint> $constraints <p>
      * Route parameter constraints.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Response\Metadata $response_metadata <p>
+     * Compiled response metadata associated with the route.
+     * </p>
      * @param class-string<\FireHub\Adapter\HTTP\Middleware> ...$middleware <p>
      * Route middleware class references in execution order.
      * </p>
@@ -97,6 +104,7 @@ final readonly class Route {
         private Closure|string|array $handler,
         private ?Name $name = null,
         array $constraints = [],
+        private Metadata $response_metadata = new Metadata,
         string ...$middleware
     ) {
 
@@ -199,6 +207,31 @@ final readonly class Route {
     public function constraints ():array {
 
         return $this->constraints;
+
+    }
+
+    /**
+     * ### Gets the compiled response metadata
+     *
+     * Returns the immutable response metadata associated with this route.
+     *
+     * Routes without explicitly declared response metadata contain an empty metadata object.
+     *
+     * <code>
+     * $metadata = $route->responseMetadata();
+     *
+     * $metadata->status();
+     * $metadata->produces();
+     * $metadata->isEmpty();
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return \FireHub\Adapter\HTTP\Response\Metadata Compiled response metadata.
+     */
+    public function responseMetadata ():Metadata {
+
+        return $this->response_metadata;
 
     }
 
