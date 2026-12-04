@@ -189,6 +189,85 @@ final readonly class Range extends Value {
     }
 
     /**
+     * ### Determines whether the language range matches a language tag
+     *
+     * Implements basic language filtering as defined by RFC 4647, Section 3.3.1.
+     *
+     * A language range matches a language tag when it is a wildcard, matches the complete language tag, or matches
+     * its initial sequence of subtag.
+     *
+     * Language range matching is case-insensitive and respects language subtag boundaries.
+     *
+     * <code>
+     * $range = Range::parse('en');
+     *
+     * $range->matches(new Tag('en')); // true
+     * $range->matches(new Tag('en-US')); // true
+     * $range->matches(new Tag('en-GB')); // true
+     * $range->matches(new Tag('eng')); // false
+     * $range->matches(new Tag('hr-HR')); // false
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Header\Language\Range::isWildcard() To identify wildcard language ranges.
+     * @uses \FireHub\Runtime\Str\SB\Casing::toLower() To normalize language values.
+     * @uses \FireHub\Runtime\Str\SB\Search::startsWith() To match initial language subtags.
+     *
+     * @param \FireHub\Adapter\HTTP\Header\Language\Tag $tag <p>
+     * Language tag to match against the language range.
+     * </p>
+     *
+     * @return bool True if the language range matches the language tag, false otherwise.
+     */
+    public function matches (Tag $tag):bool {
+
+        if ($this->isWildcard())
+            return true;
+
+        $range = $this->comparisonValue();
+
+        $language = Runtime\Str\SB\Casing::toLower($tag->value());
+
+        return $range === $language
+            || Runtime\Str\SB\Search::startsWith($range.'-', $language);
+
+    }
+
+    /**
+     * ### Returns the specificity of the language range
+     *
+     * Wildcard language ranges have specificity of zero, while concrete language ranges have specificity equal to
+     * the number of their subtag.
+     *
+     * More specific language ranges take precedence over less specific matching ranges during content negotiation.
+     *
+     * <code>
+     * Range::any()->specificity(); // 0
+     * Range::parse('en')->specificity(); // 1
+     * Range::parse('en-US')->specificity(); // 2
+     * Range::parse('zh-Hant-TW')->specificity(); // 3
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Header\Language\Range::isWildcard() To identify wildcard language ranges.
+     * @uses \FireHub\Runtime\Arr\Inspection::count() To count language subtags.
+     * @uses \FireHub\Runtime\Str\SB\Delimiter::explode() To separate language subtags.
+     *
+     * @return non-negative-int Language range specificity.
+     */
+    public function specificity ():int {
+
+        return $this->isWildcard()
+            ? 0
+            : Runtime\Arr\Inspection::count(
+                Runtime\Str\SB\Delimiter::explode($this->value(), '-')
+            );
+
+    }
+
+    /**
      * @inheritDoc
      *
      * @since 1.0.0
