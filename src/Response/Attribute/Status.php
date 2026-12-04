@@ -28,6 +28,13 @@ use Attribute;
  * An action method may override the controller-level status by declaring its own status attribute.
  *
  * This attribute provides declarative response metadata without directly creating or modifying an HTTP response.
+ *
+ * <code>
+ * $attribute = new Status(
+ *     \FireHub\Adapter\HTTP\Response\Status\Standard::CREATED
+ * );
+ * </code>
+ *
  * @since 1.0.0
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]

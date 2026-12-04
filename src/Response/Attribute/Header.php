@@ -23,8 +23,8 @@ use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
  *
  * Provides a common representation of declarative HTTP response header metadata.
  *
- * Concrete implementations determine how the declared header value is applied to an existing HTTP response
- * header collection.
+ * Concrete implementations determine how the declared header value is applied to an existing HTTP response header
+ * collection.
  *
  * <code>
  * $attribute = new AddHeader(
