@@ -21,49 +21,60 @@ use FireHub\Adapter\HTTP\Response\Metadata;
 use FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException;
 
 /**
- * ### HTTP response metadata compiler
+ * ### Compiles declarative HTTP response metadata
  *
- * Compiles declarative HTTP response attributes into immutable response metadata.
+ * Converts response attributes into immutable response metadata suitable for subsequent response processing and
+ * content negotiation.
  *
- * Attributes are processed in their supplied order.
+ * Status and representation declarations replace previously configured values, while header operations preserve
+ * their original compilation order.
  *
- * Non-repeatable metadata declarations replace previously declared values, while header operations preserve their
- * original declaration order.
+ * Attributes are processed in the order in which they are provided, allowing higher-priority declarations to
+ * override previously configured values.
  *
- * The compiler is independent of attribute discovery, route registration, and response execution.
+ * The compiler does not discover attributes through reflection, modify HTTP responses, execute header operations, or
+ * perform content negotiation.
+ *
+ * <code>
+ * $compiler = new Compiler;
+ *
+ * $metadata = $compiler->compile(
+ *     new Status(Standard::CREATED),
+ *     new Cache(new Control(new NoStore)),
+ *     new Produces(MediaType::parse('application/json'))
+ * );
+ * </code>
+ *
  * @since 1.0.0
  */
 final readonly class Compiler {
 
     /**
-     * ### Compiles HTTP response attributes
+     * ### Compiles response attributes into immutable metadata
+     *
+     * Later status and representation declarations replace earlier declarations.
+     *
+     * Specialized and generic header operations are collected in their original order without being executed or
+     * consolidated.
+     *
+     * When no attributes are provided, empty response metadata is returned.
      *
      * <code>
-     * $compiler = new Compiler;
-     *
      * $metadata = $compiler->compile(
-     *     new Status(
-     *         \FireHub\Adapter\HTTP\Response\Status\Standard::CREATED
-     *     ),
-     *     new Cache(
-     *         \FireHub\Adapter\HTTP\Header\Cache\Control::parse('no-store')
-     *     )
+     *     new Status(Standard::OK),
+     *     new Cache(new Control(new NoStore)),
+     *     new Status(Standard::CREATED),
+     *     new RemoveHeader(new Name('Cache-Control'))
      * );
      *
-     * $metadata->cache()?->value(); // no-store
+     * $metadata->status(); // Standard::CREATED
+     * $metadata->headerOperations(); // Cache, RemoveHeader
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Response\Attribute\Status::status() To retrieve the declared response status.
-     * @uses \FireHub\Adapter\HTTP\Response\Attribute\ContentType::contentType() To retrieve the content type.
-     * @uses \FireHub\Adapter\HTTP\Response\Attribute\ContentDisposition::disposition() To retrieve the disposition.
-     * @uses \FireHub\Adapter\HTTP\Response\Attribute\ContentLanguage::language() To retrieve the content language.
-     * @uses \FireHub\Adapter\HTTP\Response\Attribute\Cache::control() To retrieve the cache control configuration.
-     * @uses \FireHub\Adapter\HTTP\Response\Attribute\Produces::mediaTypes() To retrieve supported media types.
-     *
      * @param \FireHub\Adapter\HTTP\Response\Attribute ...$attributes <p>
-     * Declarative response attributes in processing order.
+     * Response attributes in their intended compilation order.
      * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
@@ -74,22 +85,18 @@ final readonly class Compiler {
     public function compile (Attribute ...$attributes):Metadata {
 
         $status = null;
-        $content_type = null;
-        $content_disposition = null;
-        $content_language = null;
-        $cache = null;
         $produces = [];
         $header_operations = [];
 
         foreach ($attributes as $attribute)
             match (true) {
-                $attribute instanceof Status => $status = $attribute->status(),
-                $attribute instanceof ContentType => $content_type = $attribute->contentType(),
-                $attribute instanceof ContentDisposition => $content_disposition = $attribute->disposition(),
-                $attribute instanceof ContentLanguage => $content_language = $attribute->language(),
-                $attribute instanceof Cache => $cache = $attribute->control(),
-                $attribute instanceof Produces => $produces = $attribute->mediaTypes(),
-                $attribute instanceof AddHeader, $attribute instanceof RemoveHeader, $attribute instanceof ReplaceHeader
+                $attribute instanceof Status
+                    => $status = $attribute->status(),
+                $attribute instanceof Produces
+                    => $produces = $attribute->mediaTypes(),
+                $attribute instanceof AddHeader, $attribute instanceof Cache, $attribute instanceof ContentDisposition,
+                $attribute instanceof ContentLanguage, $attribute instanceof ContentType,
+                $attribute instanceof RemoveHeader,$attribute instanceof ReplaceHeader
                     => $header_operations[] = $attribute,
                 default => throw new UnsupportedAttributeException(
                     context: [
@@ -100,10 +107,6 @@ final readonly class Compiler {
 
         return new Metadata(
             status: $status,
-            content_type: $content_type,
-            content_disposition: $content_disposition,
-            content_language: $content_language,
-            cache: $cache,
             produces: $produces,
             header_operations: $header_operations
         );
