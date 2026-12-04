@@ -132,11 +132,15 @@ final readonly class Dispatcher {
     /**
      * ### Executes a matched route action
      *
-     * Creates the route action context, invokes the matched route handler, resolves its result into an HTTP
-     * response, and applies the configured response metadata.
+     * Creates the route action context and invokes the matched route handler.
      *
-     * Response metadata is applied after response resolution and before the response is returned to the surrounding
-     * middleware pipeline.
+     * Explicit HTTP responses are returned without applying declarative response metadata, preserving the response
+     * configuration provided by the route handler.
+     *
+     * Other supported action results are resolved into HTTP responses and processed using the compiled response
+     * metadata associated with the matched route.
+     *
+     * The resulting response is returned to the surrounding middleware pipeline.
      *
      * @since 1.0.0
      *
@@ -159,7 +163,7 @@ final readonly class Dispatcher {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the resolved controller is
      * invalid, its action is not callable, or a route parameter conflicts with a reserved argument.
      *
-     * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
+     * @return \FireHub\Adapter\HTTP\Response Resulting HTTP response.
      */
     private function execute (RouteMatch $match, ExecutionContext $context):Response {
 
@@ -167,10 +171,11 @@ final readonly class Dispatcher {
 
         $result = $this->invoke($match, $context, $action_context);
 
-        $response = $this->resolver->resolve($result, $context);
+        if ($result instanceof Response)
+            return $result;
 
         return $this->processor->process(
-            $response,
+            $this->resolver->resolve($result, $context),
             $match->route()->responseMetadata()
         );
 
