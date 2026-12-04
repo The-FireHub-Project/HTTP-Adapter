@@ -18,7 +18,7 @@ use FireHub\Adapter\HTTP\ {
     Controller, ExecutionContext, Response
 };
 use FireHub\Adapter\HTTP\Response\ {
-    Resolver\Chain, Resolver
+    Metadata\Processor, Resolver\Chain, Resolver
 };
 use FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException;
 use FireHub\Runtime;
@@ -41,7 +41,8 @@ use Closure;
  *
  * <code>
  * $dispatcher = new Dispatcher(
- *     new Chain($view_resolver)
+ *     new Chain($view_resolver),
+ *     new Processor
  * );
  *
  * $response = $dispatcher->dispatch(
@@ -63,11 +64,15 @@ final readonly class Dispatcher {
      * @param \FireHub\Adapter\HTTP\Response\Resolver $resolver [optional] <p>
      * Response resolver responsible for converting route action results into HTTP responses.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Response\Metadata\Processor $processor [optional] <p>
+     * Response metadata processor responsible for applying declarative response configuration.
+     * </p>
      *
      * @return void
      */
     public function __construct (
-        private Resolver $resolver = new Chain
+        private Resolver $resolver = new Chain,
+        private Processor $processor = new Processor
     ) {}
 
     /**
@@ -125,17 +130,20 @@ final readonly class Dispatcher {
     }
 
     /**
-     * ### Executes and resolves a matched route handler
+     * ### Executes a matched route action
      *
-     * Creates the route action execution context, invokes the matched handler, and delegates its returned value to
-     * the configured response resolver.
+     * Creates the route action context, invokes the matched route handler, resolves its result into an HTTP
+     * response, and applies the configured response metadata.
      *
-     * Response resolution is performed within the current HTTP execution context before the resulting response is
-     * returned through the middleware pipeline.
+     * Response metadata is applied after response resolution and before the response is returned to the surrounding
+     * middleware pipeline.
+     *
      * @since 1.0.0
      *
-     * @uses self::invoke() To invoke the matched route handler.
-     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the returned action result.
+     * @uses \FireHub\Adapter\HTTP\Router\Dispatcher::invoke() To invoke the route handler.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the route action result.
+     * @uses \FireHub\Adapter\HTTP\Router\Route::responseMetadata() To retrieve compiled response metadata.
+     * @uses \FireHub\Adapter\HTTP\Response\Metadata\Processor::process() To apply response metadata.
      *
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
      * Matched HTTP route.
@@ -144,26 +152,27 @@ final readonly class Dispatcher {
      * Current HTTP execution context.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the route handler is invalid.
-     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If the returned action
-     * result is not supported by the configured response resolver.
+     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If the route action
+     * result cannot be resolved.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response header operation is encountered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the resolved controller is
+     * invalid, its action is not callable, or a route parameter conflicts with a reserved argument.
      *
-     * @return \FireHub\Adapter\HTTP\Response Resolved HTTP response.
+     * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
     private function execute (RouteMatch $match, ExecutionContext $context):Response {
 
-        $action_context = new ActionContext(
-            $context,
-            $match
-        );
+        $action_context = new ActionContext($context, $match);
 
-        $result = $this->invoke(
-            $match,
-            $context,
-            $action_context
-        );
+        $result = $this->invoke($match, $context, $action_context);
 
-        return $this->resolver->resolve($result, $context);
+        $response = $this->resolver->resolve($result, $context);
+
+        return $this->processor->process(
+            $response,
+            $match->route()->responseMetadata()
+        );
 
     }
 

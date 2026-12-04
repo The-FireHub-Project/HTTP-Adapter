@@ -18,7 +18,7 @@ use FireHub\Adapter\HTTP\Request\ {
     Method
 };
 use FireHub\Adapter\HTTP\Response\ {
-    Resolver\Chain, Status\Standard as ResponseStatus,
+    Metadata\Processor, Resolver\Chain, Status\Standard as ResponseStatus,
     Headers, Resolver
 };
 use FireHub\Adapter\HTTP\Header\Allow;
@@ -89,16 +89,22 @@ final class Router implements Handler {
      * @param \FireHub\Adapter\HTTP\Response\Resolver $resolver [optional] <p>
      * Response resolver responsible for converting route action results into HTTP responses.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Response\Metadata\Processor $processor [optional] <p>
+     * Response metadata processor responsible for applying declarative response configuration.
+     * </p>
      *
      * @return void
      */
-    public function __construct (?Storage $storage = null, Resolver $resolver = new Chain) {
+    public function __construct (?Storage $storage = null, Resolver $resolver = new Chain, Processor $processor = new Processor) {
 
         $this->storage = $storage ?? new Map;
 
         $this->matcher = new Matcher($this->storage);
 
-        $this->dispatcher = new Dispatcher($resolver);
+        $this->dispatcher = new Dispatcher(
+            $resolver,
+            $processor
+        );
 
     }
 
