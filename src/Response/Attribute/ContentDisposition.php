@@ -14,7 +14,6 @@
 namespace FireHub\Adapter\HTTP\Response\Attribute;
 
 use FireHub\Adapter\HTTP\Header\Content\Disposition;
-use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 use Attribute;
 
 /**
@@ -42,7 +41,7 @@ use Attribute;
  * @since 1.0.0
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
-final readonly class ContentDisposition implements ResponseAttribute {
+final readonly class ContentDisposition implements HeaderOperation {
 
     /**
      * ### Constructor

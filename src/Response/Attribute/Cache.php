@@ -14,7 +14,6 @@
 namespace FireHub\Adapter\HTTP\Response\Attribute;
 
 use FireHub\Adapter\HTTP\Header\Cache\Control;
-use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 use Attribute;
 
 /**
@@ -42,7 +41,7 @@ use Attribute;
  * @since 1.0.0
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
-final readonly class Cache implements ResponseAttribute {
+final readonly class Cache implements HeaderOperation {
 
     /**
      * ### Constructor

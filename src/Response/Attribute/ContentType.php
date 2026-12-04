@@ -14,7 +14,6 @@
 namespace FireHub\Adapter\HTTP\Response\Attribute;
 
 use FireHub\Adapter\HTTP\Header\Content\Type;
-use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 use Attribute;
 
 /**
@@ -43,7 +42,7 @@ use Attribute;
  * @since 1.0.0
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
-final readonly class ContentType implements ResponseAttribute {
+final readonly class ContentType implements HeaderOperation {
 
     /**
      * ### Constructor

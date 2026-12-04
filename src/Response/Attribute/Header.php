@@ -16,7 +16,6 @@ namespace FireHub\Adapter\HTTP\Response\Attribute;
 use FireHub\Adapter\HTTP\Header\ {
     Name, Value
 };
-use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 
 /**
  * ### Abstract HTTP response header attribute
@@ -35,7 +34,7 @@ use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
  *
  * @since 1.0.0
  */
-abstract readonly class Header implements ResponseAttribute {
+abstract readonly class Header implements HeaderOperation {
 
     /**
      * ### Constructor
