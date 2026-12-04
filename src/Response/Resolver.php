@@ -16,57 +16,74 @@ namespace FireHub\Adapter\HTTP\Response;
 use FireHub\Adapter\HTTP\ {
     ExecutionContext, Response
 };
+use FireHub\Adapter\HTTP\Negotiation\Selection;
 
 /**
- * ### Contract for HTTP response resolvers
+ * ### HTTP response resolver contract
  *
- * Defines a mechanism for converting supported action results into HTTP responses.
+ * Defines the contract for resolving action execution results into HTTP responses.
  *
- * Response resolvers allow external packages to integrate their result types into the HTTP execution pipeline
- * without introducing dependencies on their implementations within the HTTP adapter.
+ * Response resolvers determine whether a result can be transformed into an HTTP response, optionally considering a
+ * selected content negotiation representation.
  *
- * Implementations determine whether a result is supported before converting it into an HTTP response.
+ * When a negotiation selection is provided, the resolver must support the selected representation characteristics
+ * for which it is responsible.
  *
- * Response resolution may use the current HTTP execution context to access request-specific information and scoped
- * dependencies.
+ * When no negotiation selection is provided, the resolver may use its default representation.
+ *
+ * Response resolvers do not perform content negotiation or apply content-coding transformations.
  * @since 1.0.0
  */
 interface Resolver {
 
     /**
-     * ### Determines whether the result is supported
+     * ### Determines whether an action result can be resolved
      *
-     * Determines whether the resolver can convert the supplied result into an HTTP response.
+     * When providing a negotiation selection, the resolver must support both the action result and the selected
+     * representation characteristics.
      *
-     * This operation should not perform response conversion or modify the supplied result
+     * When no negotiation selection is provided, the resolver determines whether the action result can be resolved
+     * using its default representation.
+     *
+     * This operation must not generate an HTTP response or modify the action result.
      * @since 1.0.0
      *
      * @param mixed $result <p>
-     * Result returned by a route handler.
+     * Action execution result.
+     * </p>
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $selection [optional] <p>
+     * Selected HTTP representation, or null to use the default representation.
      * </p>
      *
-     * @return bool True if the result is supported, false otherwise.
+     * @return bool True if the action result can be resolved, false otherwise.
      */
-    public function supports (mixed $result):bool;
+    public function supports (mixed $result, ?Selection $selection = null):bool;
 
     /**
-     * ### Resolves the result into an HTTP response
+     * ### Resolves an action result into an HTTP response
      *
-     * Converts a supported action result into an HTTP response using the current HTTP execution context.
+     * Generates an HTTP response from the supplied action result.
      *
-     * Implementations must reject unsupported results rather than silently converting them into an unrelated
-     * response representation.
+     * When a negotiation selection is provided, the generated response must conform to the selected representation
+     * characteristics for which the resolver is responsible.
+     *
+     * When no negotiation selection is provided, the resolver may generate its default representation.
+     *
+     * Content coding transformations are performed separately from response resolution.
      * @since 1.0.0
      *
      * @param mixed $result <p>
-     * Supported result returned by a route handler.
+     * Action execution result.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
      * Current HTTP execution context.
      * </p>
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $selection [optional] <p>
+     * Selected HTTP representation, or null to use the default representation.
+     * </p>
      *
      * @return \FireHub\Adapter\HTTP\Response Resolved HTTP response.
      */
-    public function resolve (mixed $result, ExecutionContext $context):Response;
+    public function resolve (mixed $result, ExecutionContext $context, ?Selection $selection = null):Response;
 
 }

@@ -16,31 +16,28 @@ namespace FireHub\Adapter\HTTP\Response\Resolver;
 use FireHub\Adapter\HTTP\ {
     ExecutionContext, Response
 };
+use FireHub\Adapter\HTTP\Negotiation\Selection;
 use FireHub\Adapter\HTTP\Response\Resolver;
 use FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException;
 use FireHub\Runtime;
 
 /**
- * ### Ordered chain of HTTP response resolvers
+ * ### HTTP response resolver chain
  *
- * Combines multiple response resolvers into a single response resolution mechanism.
+ * Resolves action execution results by delegating response generation to the first compatible resolver.
  *
- * Existing HTTP responses are returned unchanged without invoking any registered resolver.
+ * Resolver compatibility is determined by the action result and the optional content negotiation selection.
  *
- * Other action results are resolved using the first registered resolver that supports the supplied result.
+ * Resolvers are evaluated in their original registration order.
  *
- * Resolvers are evaluated in their registration order. Exceptions thrown by a selected resolver are propagated
- * without attempting resolution through later resolvers.
+ * Existing HTTP responses are returned unchanged without invoking registered resolvers.
  *
- * The chain may contain no registered resolvers, in which case only existing HTTP responses are supported.
+ * This chain does not perform content negotiation, modify selected representations, or apply response metadata.
  *
  * <code>
- * $chain = new Chain(
- *     $view_resolver,
- *     $document_resolver
- * );
+ * $chain = new Chain($view_resolver, $json_resolver);
  *
- * $response = $chain->resolve($result, $context);
+ * $response = $chain->resolve($result, $context, $selection);
  * </code>
  *
  * @since 1.0.0
@@ -49,6 +46,8 @@ final readonly class Chain implements Resolver {
 
     /**
      * ### Registered response resolvers
+     *
+     * Resolvers are stored in their original registration order.
      * @since 1.0.0
      *
      * @var list<\FireHub\Adapter\HTTP\Response\Resolver>
@@ -57,14 +56,12 @@ final readonly class Chain implements Resolver {
 
     /**
      * ### Constructor
-     *
-     * Registers response resolvers in their supplied order.
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Arr\Access::values() To normalize the registered resolver collection.
+     * @uses \FireHub\Runtime\Arr\Access::values() To normalize resolver registration order.
      *
      * @param \FireHub\Adapter\HTTP\Response\Resolver ...$resolvers <p>
-     * Response resolvers evaluated in their registration order.
+     * Response resolvers in descending order of resolution precedence.
      * </p>
      *
      * @return void
@@ -76,99 +73,117 @@ final readonly class Chain implements Resolver {
     }
 
     /**
-     * ### Determines whether the result is supported
+     * ### Determines whether an action result can be resolved
      *
      * Existing HTTP responses are always supported.
      *
-     * Other results are supported when at least one registered resolver can convert them into an HTTP response.
+     * Other action results are supported when at least one registered resolver supports both the result and the
+     * optional negotiation selection.
      *
      * <code>
-     * if ($chain->supports($result))
-     *     $response = $chain->resolve($result, $context);
+     * $chain->supports($result);
+     *
+     * $chain->supports($result, $selection);
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses self::find() To locate a compatible response resolver.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver\Chain::find() To find a compatible resolver.
      *
      * @param mixed $result <p>
-     * Result returned by a route handler.
+     * Action execution result.
+     * </p>
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $selection [optional] <p>
+     * Selected HTTP representation, or null to use the default representation.
      * </p>
      *
-     * @return bool True if the result is supported, false otherwise.
+     * @return bool True if the action result can be resolved, false otherwise.
      */
-    public function supports (mixed $result):bool {
+    public function supports (mixed $result, ?Selection $selection = null):bool {
 
-        return $result instanceof Response || $this->find($result) !== null;
+        return $result instanceof Response
+            || $this->find($result, $selection) !== null;
 
     }
 
     /**
-     * ### Resolves the result into an HTTP response
+     * ### Resolves an action result into an HTTP response
      *
-     * Returns existing HTTP responses unchanged or delegates response resolution to the first compatible resolver.
+     * Existing HTTP responses are returned unchanged.
      *
-     * Exceptions thrown during response resolution are propagated to the caller.
+     * Other action results are delegated to the first registered resolver supporting both the result and the
+     * optional negotiation selection.
+     *
+     * Exceptions thrown by the selected resolver are propagated without attempting alternative resolvers.
      *
      * <code>
-     * $response = $chain->resolve(
-     *     $result,
-     *     $context
-     * );
+     * $response = $chain->resolve($result, $context);
+     *
+     * $response = $chain->resolve($result, $context, $selection);
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses self::find() To locate a compatible response resolver.
-     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To convert the supported result.
-     * @uses \FireHub\Runtime\Data::getDebugType() To provide the unsupported result type in the exception context.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver\Chain::find() To find a compatible resolver.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To generate the HTTP response.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Selection::mediaType() To retrieve the selected media type.
      *
      * @param mixed $result <p>
-     * Result returned by a route handler.
+     * Action execution result.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
      * Current HTTP execution context.
      * </p>
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $selection [optional] <p>
+     * Selected HTTP representation, or null to use the default representation.
+     * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If no registered
-     * resolver supports the supplied result.
+     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If no registered resolver
+     * supports the action result and the optional negotiation selection.
      *
      * @return \FireHub\Adapter\HTTP\Response Resolved HTTP response.
      */
-    public function resolve (mixed $result, ExecutionContext $context):Response {
+    public function resolve (mixed $result, ExecutionContext $context, ?Selection $selection = null):Response {
 
         if ($result instanceof Response)
             return $result;
 
-        $resolver = $this->find($result) ?? throw new UnsupportedResultException(
-            context: [
-                'type' => Runtime\Data::getDebugType($result)
-            ]
-        );
+        $resolver = $this->find($result, $selection)
+            ?? throw new UnsupportedResultException(
+                context: [
+                    'type' => get_debug_type($result),
+                    'media_type' => $selection?->mediaType()->value()
+                ]
+            );
 
-        return $resolver->resolve($result, $context);
+        return $resolver->resolve($result, $context, $selection);
 
     }
 
     /**
      * ### Finds the first compatible response resolver
      *
-     * Evaluates registered response resolvers in their registration order and returns the first resolver that
-     * supports the supplied result.
+     * Registered resolvers are evaluated in their original registration order.
+     *
+     * Both the action result and the optional negotiation selection are considered when determining resolver
+     * compatibility.
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Response\Resolver::supports() To determine whether a resolver supports the result.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver::supports() To determine resolver compatibility.
      *
      * @param mixed $result <p>
-     * Result returned by a route handler.
+     * Action execution result.
+     * </p>
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $selection <p>
+     * Selected HTTP representation, or null to use the default representation.
      * </p>
      *
-     * @return null|\FireHub\Adapter\HTTP\Response\Resolver First compatible resolver or null if none is available.
+     * @return null|\FireHub\Adapter\HTTP\Response\Resolver First compatible resolver, or null if none exists.
      */
-    private function find (mixed $result):?Resolver {
+    private function find (mixed $result, ?Selection $selection):?Resolver {
 
         foreach ($this->resolvers as $resolver)
-            if ($resolver->supports($result))
+            if ($resolver->supports($result, $selection))
                 return $resolver;
 
         return null;

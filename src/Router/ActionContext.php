@@ -16,6 +16,7 @@ namespace FireHub\Adapter\HTTP\Router;
 use FireHub\Adapter\HTTP\ {
     ExecutionContext, Request
 };
+use FireHub\Adapter\HTTP\Negotiation\Selection;
 
 /**
  * ### Represents an HTTP route action execution context
@@ -63,12 +64,16 @@ final readonly class ActionContext {
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
      * Matched HTTP route.
      * </p>
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $negotiation [optional] <p>
+     * Selected HTTP representation, or null if no representation has been selected.
+     * </p>
      *
      * @return void
      */
     public function __construct (
         private ExecutionContext $execution,
-        private RouteMatch $match
+        private RouteMatch $match,
+        private ?Selection $negotiation = null
     ) {}
 
     /**
@@ -171,6 +176,56 @@ final readonly class ActionContext {
     public function execution ():ExecutionContext {
 
         return $this->execution;
+
+    }
+
+    /**
+     * ### Determines whether a representation has been selected
+     *
+     * Indicates whether the action execution context contains a successful content negotiation selection.
+     *
+     * A false result does not indicate negotiation failure because representation selection may be unnecessary or
+     * deferred until response resolution.
+     *
+     * <code>
+     * if ($context->hasNegotiation()) {
+     *     // A representation has been selected.
+     * }
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return bool True if a representation has been selected, false otherwise.
+     */
+    public function hasNegotiation ():bool {
+
+        return $this->negotiation !== null;
+
+    }
+
+    /**
+     * ### Returns the content negotiation selection
+     *
+     * The selection describes the representation chosen according to the client preferences and available server
+     * representations before action execution.
+     *
+     * A null value indicates that no representation has been selected at this stage.
+     *
+     * <code>
+     * $selection = $context->negotiation();
+     *
+     * $media_type = $selection?->mediaType();
+     * $language = $selection?->language();
+     * $encoding = $selection?->encoding();
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @return null|\FireHub\Adapter\HTTP\Negotiation\Selection Selected representation, or null if not selected.
+     */
+    public function negotiation ():?Selection {
+
+        return $this->negotiation;
 
     }
 
