@@ -13,30 +13,29 @@
 
 namespace FireHub\Adapter\HTTP\Response;
 
+use FireHub\Adapter\HTTP\Negotiation\Metadata as NegotiationMetadata;
+
 /**
- * ### Immutable HTTP response metadata
+ * ### HTTP response metadata
  *
- * Represents compiled declarative response configuration associated with an HTTP route.
+ * Describes the declarative response configuration associated with an HTTP route.
  *
- * Contains an optional response status, supported response media types, and an ordered collection of response header
- * operations.
+ * Contains the declared response status, content negotiation metadata, and ordered header operations.
  *
- * Header operations preserve their compilation order, allowing specialized and generic header attributes to
- * participate in the same precedence rules.
+ * Response metadata is compiled during route registration and remains immutable throughout request execution.
  *
- * Supported media types are preserved in server preference order for subsequent content negotiation.
+ * Content negotiation metadata describes available representation characteristics before response generation.
  *
- * Response metadata does not modify HTTP responses, perform content negotiation, or execute header operations.
+ * Header operations describe modifications applied after response resolution.
+ *
+ * This object does not perform content negotiation, resolve response content, or modify HTTP responses.
  *
  * <code>
  * $metadata = new Metadata(
- *     status: Standard::CREATED,
- *     produces: [
- *         MediaType::parse('application/json')
- *     ],
- *     header_operations: [
- *         new Cache(new Control(new NoStore))
- *     ]
+ *     status: Standard::OK,
+ *     negotiation: new NegotiationMetadata(
+ *         media_types: [Type::parse('application/json')]
+ *     )
  * );
  * </code>
  *
@@ -49,20 +48,20 @@ final readonly class Metadata {
      * @since 1.0.0
      *
      * @param null|\FireHub\Adapter\HTTP\Response\Status $status [optional] <p>
-     * Configured response status, or null when no status is specified.
+     * Declared response status, or null when no explicit status is declared.
      * </p>
-     * @param list<\FireHub\Adapter\HTTP\Header\Media\MediaType> $produces [optional] <p>
-     * Supported response media types in server preference order.
+     * @param \FireHub\Adapter\HTTP\Negotiation\Metadata $negotiation [optional] <p>
+     * Declarative content negotiation metadata.
      * </p>
      * @param list<\FireHub\Adapter\HTTP\Response\Attribute\HeaderOperation> $header_operations [optional] <p>
-     * Response header operations in their intended execution order.
+     * Ordered response header operations.
      * </p>
      *
      * @return void
      */
     public function __construct (
         private ?Status $status = null,
-        private array $produces = [],
+        private NegotiationMetadata $negotiation = new NegotiationMetadata,
         private array $header_operations = []
     ) {}
 
@@ -71,6 +70,8 @@ final readonly class Metadata {
      *
      * <code>
      * $metadata = Metadata::empty();
+     *
+     * $metadata->isEmpty(); // true
      * </code>
      *
      * @since 1.0.0
@@ -84,15 +85,19 @@ final readonly class Metadata {
     }
 
     /**
-     * ### Returns the configured response status
+     * ### Returns the declared response status
      *
      * <code>
-     * $status = $metadata->status();
+     * $metadata = new Metadata(
+     *     status: Standard::CREATED
+     * );
+     *
+     * $metadata->status(); // Standard::CREATED
      * </code>
      *
      * @since 1.0.0
      *
-     * @return null|\FireHub\Adapter\HTTP\Response\Status Configured response status, or null if unspecified.
+     * @return null|\FireHub\Adapter\HTTP\Response\Status Declared response status, or null if not declared.
      */
     public function status ():?Status {
 
@@ -101,36 +106,42 @@ final readonly class Metadata {
     }
 
     /**
-     * ### Returns supported response media types
-     *
-     * Media types are returned in server preference order.
-     *
-     * An empty list indicates that no explicit response media type restrictions have been declared.
+     * ### Returns the content negotiation metadata
      *
      * <code>
-     * foreach ($metadata->produces() as $media_type)
-     *     echo $media_type->value();
+     * $metadata = new Metadata(
+     *     negotiation: new NegotiationMetadata(
+     *         media_types: [Type::parse('application/json')]
+     *     )
+     * );
+     *
+     * $metadata->negotiation()->hasMediaTypes(); // true
+     * $metadata->negotiation()->mediaTypes()[0]->value(); // application/json
      * </code>
      *
      * @since 1.0.0
      *
-     * @return list<\FireHub\Adapter\HTTP\Header\Media\MediaType> Supported response media types.
+     * @return \FireHub\Adapter\HTTP\Negotiation\Metadata Declarative content negotiation metadata.
      */
-    public function produces ():array {
+    public function negotiation ():NegotiationMetadata {
 
-        return $this->produces;
+        return $this->negotiation;
 
     }
 
     /**
-     * ### Returns ordered response header operations
+     * ### Returns the declared response header operations
      *
-     * Specialized and generic header operations are returned in their intended execution order.
+     * Header operations are returned in their original declaration order.
      *
      * <code>
-     * foreach ($metadata->headerOperations() as $operation) {
-     *     // Process the header operation.
-     * }
+     * $metadata = new Metadata(
+     *     header_operations: [
+     *         new Cache(new Control(new PublicCache, new MaxAge(3600)))
+     *     ]
+     * );
+     *
+     * $metadata->headerOperations()[0]; // Cache attribute
      * </code>
      *
      * @since 1.0.0
@@ -144,22 +155,32 @@ final readonly class Metadata {
     }
 
     /**
-     * ### Checks whether response metadata is empty
+     * ### Determines whether response metadata is empty
+     *
+     * Metadata is empty when no response status, content negotiation declarations, or header operations exist.
      *
      * <code>
-     * if ($metadata->isEmpty()) {
-     *     // No declarative response configuration is available.
-     * }
+     * $metadata = Metadata::empty();
+     *
+     * $metadata->isEmpty(); // true
+     *
+     * $metadata = new Metadata(
+     *     status: Standard::OK
+     * );
+     *
+     * $metadata->isEmpty(); // false
      * </code>
      *
      * @since 1.0.0
      *
-     * @return bool True if no response metadata is configured.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::isEmpty() To determine negotiation metadata emptiness.
+     *
+     * @return bool True if no response declarations exist, false otherwise.
      */
     public function isEmpty ():bool {
 
         return $this->status === null
-            && $this->produces === []
+            && $this->negotiation->isEmpty()
             && $this->header_operations === [];
 
     }

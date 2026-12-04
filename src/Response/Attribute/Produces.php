@@ -13,31 +13,28 @@
 
 namespace FireHub\Adapter\HTTP\Response\Attribute;
 
-use FireHub\Adapter\HTTP\Header\Media\MediaType;
+use FireHub\Adapter\HTTP\Header\Content\Type;
 use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 use FireHub\Runtime;
 use Attribute;
 
 /**
- * ### HTTP response produces an attribute
+ * ### HTTP response media type production attribute
  *
- * Declares the media types that a controller class or action method is capable of producing.
+ * Declares the media types and their associated parameters that a controller or action can produce.
  *
- * The declared media types represent the available response representations and may be used during content negotiation.
+ * Available media types are evaluated during HTTP content negotiation according to the client preferences declared
+ * in the Accept header.
  *
- * The declaration order represents the server preference when multiple representations are equally acceptable.
+ * Media types preserve their original declaration order, allowing the server to express its preferences when
+ * multiple media types are equally acceptable to the client.
  *
- * When declared at the controller class level, the media types represent the default supported representations for
- * its actions.
- *
- * An action method may override the controller-level declaration by defining its own produces attribute.
- *
- * This attribute does not perform content negotiation, serialization, or response body conversion.
+ * This attribute does not directly modify the response Content-Type header or generate response content.
  *
  * <code>
  * $attribute = new Produces(
- *     MediaType::parse('text/html'),
- *     MediaType::parse('application/json')
+ *     Type::parse('text/html; charset=utf-8'),
+ *     Type::parse('application/json')
  * );
  * </code>
  *
@@ -47,10 +44,10 @@ use Attribute;
 final readonly class Produces implements ResponseAttribute {
 
     /**
-     * ### Supported response media types
+     * ### Available response media types
      * @since 1.0.0
      *
-     * @var non-empty-list<\FireHub\Adapter\HTTP\Header\Media\MediaType>
+     * @var non-empty-list<\FireHub\Adapter\HTTP\Header\Content\Type>
      */
     private array $media_types;
 
@@ -58,41 +55,41 @@ final readonly class Produces implements ResponseAttribute {
      * ### Constructor
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Arr\Access::values() To normalize the media type collection.
+     * @uses \FireHub\Runtime\Arr\Access::values() To normalize available media type indexes.
      *
-     * @param \FireHub\Adapter\HTTP\Header\Media\MediaType $media_type <p>
-     * Primary supported response media type.
+     * @param \FireHub\Adapter\HTTP\Header\Content\Type $media_type <p>
+     * Preferred server media type and its associated parameters.
      * </p>
-     * @param \FireHub\Adapter\HTTP\Header\Media\MediaType ...$media_types <p>
-     * Additional supported response media types in server preference order.
+     * @param \FireHub\Adapter\HTTP\Header\Content\Type ...$media_types <p>
+     * Additional available media types in descending order of server preference.
      * </p>
      *
      * @return void
      */
-    public function __construct (MediaType $media_type, MediaType ...$media_types) {
+    public function __construct (Type $media_type, Type ...$media_types) {
 
-        $this->media_types = [
-            $media_type,
-            ...Runtime\Arr\Access::values($media_types)
-        ];
+        $this->media_types = [$media_type, ...Runtime\Arr\Access::values($media_types)];
 
     }
 
     /**
-     * ### Returns the supported response media types
+     * ### Returns the available response media types
+     *
+     * Media types include their associated parameters and are returned in their original declaration order.
      *
      * <code>
      * $attribute = new Produces(
-     *     MediaType::parse('text/html'),
-     *     MediaType::parse('application/json')
+     *     Type::parse('text/html; charset=utf-8'),
+     *     Type::parse('application/json')
      * );
      *
-     * $attribute->mediaTypes();
+     * $attribute->mediaTypes()[0]->value(); // text/html; charset=utf-8
+     * $attribute->mediaTypes()[1]->value(); // application/json
      * </code>
      *
      * @since 1.0.0
      *
-     * @return non-empty-list<\FireHub\Adapter\HTTP\Header\Media\MediaType> Supported response media types.
+     * @return non-empty-list<\FireHub\Adapter\HTTP\Header\Content\Type> Available response media types.
      */
     public function mediaTypes ():array {
 
@@ -101,24 +98,24 @@ final readonly class Produces implements ResponseAttribute {
     }
 
     /**
-     * ### Returns the preferred response media type
+     * ### Returns the preferred server media type
      *
-     * Returns the first declared media type, representing the primary server preference.
+     * Returns the first declared media type and its associated parameters without evaluating client preferences.
      *
      * <code>
      * $attribute = new Produces(
-     *     MediaType::parse('text/html'),
-     *     MediaType::parse('application/json')
+     *     Type::parse('text/html; charset=utf-8'),
+     *     Type::parse('application/json')
      * );
      *
-     * $attribute->preferred()->value(); // text/html
+     * $attribute->preferred()->value(); // text/html; charset=utf-8
      * </code>
      *
      * @since 1.0.0
      *
-     * @return \FireHub\Adapter\HTTP\Header\Media\MediaType Preferred response media type.
+     * @return \FireHub\Adapter\HTTP\Header\Content\Type Preferred server media type.
      */
-    public function preferred ():MediaType {
+    public function preferred ():Type {
 
         return $this->media_types[0];
 
