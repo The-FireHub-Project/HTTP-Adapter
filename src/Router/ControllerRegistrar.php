@@ -17,6 +17,7 @@ use FireHub\Core\Meta\Enum\Side;
 use FireHub\Adapter\HTTP\ {
     Controller, Router
 };
+use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 use FireHub\Adapter\HTTP\Router\Attribute\ {
     Constraint as ConstraintAttribute, Route as RouteAttribute, RoutePrefix, Middleware as MiddlewareAttribute
 };
@@ -33,8 +34,10 @@ use ReflectionAttribute, ReflectionClass, ReflectionMethod;
  * Discovers declarative routing metadata through reflection and registers controller actions using the existing HTTP
  * routing system.
  *
- * Controller-level route prefixes and middleware are combined with action-level route metadata, middleware, and
- * parameter constraints.
+ * Controller-level route prefixes, middleware, and response attributes are combined with action-level route
+ * metadata, middleware, parameter constraints, and response attributes.
+ *
+ * Response attributes are compiled into immutable response metadata during route construction.
  *
  * Controllers are not instantiated during route registration.
  *
@@ -79,8 +82,7 @@ final readonly class ControllerRegistrar {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\ControllerRegistrar::registerController() To register individual controller
-     * classes.
+     * @uses self:registerController() To register individual controller classes.
      *
      * @param class-string<\FireHub\Adapter\HTTP\Controller> ...$controllers <p>
      * Controller classes whose routes should be registered.
@@ -94,6 +96,8 @@ final readonly class ControllerRegistrar {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -108,10 +112,10 @@ final readonly class ControllerRegistrar {
      * ### Registers routes declared on an individual controller
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\ControllerRegistrar::registerAction() To register individual controller
-     * actions.
-     * @uses \FireHub\Adapter\HTTP\Router\Attribute\RoutePrefix::prefix() To get the route path prefix.
-     * @uses \FireHub\Adapter\HTTP\Router\Attribute\Middleware::middleware() To get the middleware classes.
+     * @uses self::registerAction() To register individual controller actions.
+     * @uses self::prefix() To retrieve the controller route prefix.
+     * @uses self::middleware() To retrieve controller middleware.
+     * @uses self::responseAttributes() To retrieve controller response attributes.
      *
      * @param class-string<\FireHub\Adapter\HTTP\Controller> $controller <p>
      * Controller class.
@@ -125,6 +129,8 @@ final readonly class ControllerRegistrar {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -139,13 +145,15 @@ final readonly class ControllerRegistrar {
 
         $prefix = $this->prefix($reflection);
         $middleware = $this->middleware($reflection);
+        $response_attributes = $this->responseAttributes($reflection);
 
         foreach ($reflection->getMethods() as $method)
             $this->registerAction(
                 $controller,
                 $method,
                 $prefix,
-                $middleware
+                $middleware,
+                $response_attributes
             );
 
     }
@@ -154,17 +162,20 @@ final readonly class ControllerRegistrar {
      * ### Registers routes declared on a controller action
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\ControllerRegistrar::registerAction() To register individual controller
-     * actions.
+     * @uses self::middleware() To retrieve action middleware.
+     * @uses self::constraints() To retrieve action parameter constraints.
+     * @uses self::responseAttributes() To retrieve action response attributes.
+     * @uses self::pattern() To combine the controller prefix and action route pattern.
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Route::method() To get the HTTP request method.
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Route::pattern() To get the route path pattern.
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Route::name() To get the route name.
-     * @uses \FireHub\Adapter\HTTP\Router\Attribute\Route::middleware() To get the middleware classes.
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Constraint::parameter() To get the parameter name.
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Constraint::constraint() To get the constraint.
      * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::name() To set the route name.
      * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::middleware() To set the middleware classes.
      * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::where() To set the parameter constraints.
+     * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::response() To register response attributes.
+     * @uses \FireHub\Adapter\HTTP\Router::add() To register the configured route.
      *
      * @param class-string<\FireHub\Adapter\HTTP\Controller> $controller <p>
      * Controller class.
@@ -178,6 +189,9 @@ final readonly class ControllerRegistrar {
      * @param list<class-string<\FireHub\Adapter\HTTP\Middleware>> $middleware <p>
      * Controller middleware.
      * </p>
+     * @param list<\FireHub\Adapter\HTTP\Response\Attribute> $response_attributes <p>
+     * Controller response attributes.
+     * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the controller action is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If multiple constraints are
@@ -187,10 +201,18 @@ final readonly class ControllerRegistrar {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
-    private function registerAction (string $controller, ReflectionMethod $method, ?string $prefix, array $middleware):void {
+    private function registerAction (
+        string $controller,
+        ReflectionMethod $method,
+        ?string $prefix,
+        array $middleware,
+        array $response_attributes
+    ):void {
 
         $routes = $method->getAttributes(
             RouteAttribute::class,
@@ -211,6 +233,11 @@ final readonly class ControllerRegistrar {
             ...$this->middleware($method)
         ];
 
+        $response_attributes = [
+            ...$response_attributes,
+            ...$this->responseAttributes($method)
+        ];
+
         $constraints = $this->constraints($method);
 
         foreach ($routes as $attribute) {
@@ -221,7 +248,9 @@ final readonly class ControllerRegistrar {
                 $route->method(),
                 $this->pattern($prefix, $route->pattern()),
                 [$controller, $method->getName()],
-                static function (RouteBuilder $builder) use ($route, $middleware, $constraints):void {
+                static function (RouteBuilder $builder) use (
+                    $route, $middleware, $constraints, $response_attributes
+                ):void {
 
                     $name = $route->name();
 
@@ -235,6 +264,8 @@ final readonly class ControllerRegistrar {
                             $constraint->parameter(),
                             $constraint->constraint()
                         );
+
+                    $builder->response(...$response_attributes);
 
                 }
             );
@@ -320,6 +351,31 @@ final readonly class ControllerRegistrar {
         }
 
         return Runtime\Arr\Access::values($constraints);
+
+    }
+
+    /**
+     * ### Gets response attributes declared on a controller or controller action
+     *
+     * Discovers and instantiates attributes implementing the HTTP response attribute contract.
+     *
+     * Attributes are returned in their declaration order without being compiled or applied to an HTTP response.
+     * @since 1.0.0
+     *
+     * @param ReflectionClass<\FireHub\Adapter\HTTP\Controller>|ReflectionMethod $reflection <p>
+     * Reflected controller class or controller action.
+     * </p>
+     *
+     * @return list<\FireHub\Adapter\HTTP\Response\Attribute> Declared response attributes.
+     */
+    private function responseAttributes (ReflectionClass|ReflectionMethod $reflection):array {
+
+        $attributes = [];
+
+        foreach ($reflection->getAttributes(ResponseAttribute::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute)
+            $attributes[] = $attribute->newInstance();
+
+        return $attributes;
 
     }
 

@@ -109,16 +109,25 @@ final class Router implements Handler {
      *
      * The handler may be a closure, an invokable controller class, or a controller class and action method pair.
      *
+     * The optional configuration callback allows the route name, parameter constraints, middleware, and response
+     * attributes to be configured before the route is registered.
+     *
+     * Response attributes are compiled into immutable response metadata during route construction.
+     *
      * <code>
      * $router->add(
      *     RequestMethod::GET,
      *     '/users/{id}',
-     *     UserController::class,
+     *     [UserController::class, 'show'],
      *     static function (RouteBuilder $route):void {
      *
      *         $route
-     *             ->name('users.show')
+     *             ->name(new Name('users.show'))
+     *             ->whereInteger('id')
      *             ->middleware(AuthenticationMiddleware::class)
+     *             ->response(
+     *                 new \FireHub\Adapter\HTTP\Response\Attribute\Status(ResponseStatus::OK)
+     *             );
      *
      *     }
      * );
@@ -145,8 +154,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      *
@@ -192,8 +208,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -227,8 +250,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -262,8 +292,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -297,8 +334,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -332,8 +376,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -367,8 +418,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
@@ -404,8 +462,15 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
+     * is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
      * registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
+     * already registered.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return void
      */
