@@ -163,4 +163,50 @@ final readonly class Preference {
 
     }
 
+    /**
+     * ### Determines whether this preference is preferred to another preference
+     *
+     * Acceptable preferences take precedence over unacceptable preferences.
+     *
+     * Preferences with higher quality weights are preferred over preferences with lower quality weights.
+     *
+     * When quality weights are equal, range specificity and parameter specificity determine the preferred preference.
+     *
+     * Unacceptable preferences are never preferred over other preferences.
+     *
+     * <code>
+     * $first = new Preference(900, 1);
+     * $second = new Preference(500, 2);
+     *
+     * $first->isPreferredTo($second); // true
+     * $second->isPreferredTo($first); // false
+     *
+     * new Preference(800, 2)->isPreferredTo(new Preference(800, 1)); // true
+     * new Preference(800, 2)->isPreferredTo(new Preference(800, 2)); // false
+     * new Preference(0, 2)->isPreferredTo(new Preference(0, 1)); // false
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Preference::isAcceptable() To determine preference acceptability.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Preference::isMoreSpecificThan() To compare preference specificity.
+     *
+     * @param \FireHub\Adapter\HTTP\Negotiation\Preference $preference <p>
+     * Preference to compare against.
+     * </p>
+     *
+     * @return bool True if this preference is preferred to the other preference, false otherwise.
+     */
+    public function isPreferredTo (self $preference):bool {
+
+        return $this->isAcceptable() && (
+                $this->weight > $preference->weight
+                || (
+                    $this->weight === $preference->weight
+                    && $this->isMoreSpecificThan($preference)
+                )
+            );
+
+    }
+
 }

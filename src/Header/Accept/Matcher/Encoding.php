@@ -14,7 +14,10 @@
 namespace FireHub\Adapter\HTTP\Header\Accept\Matcher;
 
 use FireHub\Adapter\HTTP\Header\ {
-    Accept\Encoding as AcceptEncoding, Coding\Content\Value, Coding\Content\Wildcard, Item, Parameter\Quality
+    Accept\Encoding as AcceptEncoding,
+    Coding\Content\Value, Coding\Content\Wildcard,
+    Parameter\Quality,
+    Item
 };
 use FireHub\Adapter\HTTP\Negotiation\Preference;
 use FireHub\Runtime;
@@ -71,8 +74,8 @@ final readonly class Encoding {
      * Client content coding preferences, or null when the Accept-Encoding header is absent.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException
-     * If an invalid preference is produced.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
+     * produced.
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Preference Effective preference, or null if no coding matches.
      */
@@ -127,8 +130,8 @@ final readonly class Encoding {
      * Accepted content coding and its associated attributes.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException
-     * If an invalid preference is produced.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
+     * produced.
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Preference Matching preference, or null if not matched.
      */

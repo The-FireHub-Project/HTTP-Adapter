@@ -172,4 +172,29 @@ final readonly class Type extends Item {
 
     }
 
+    /**
+     * ### Returns the content media type
+     *
+     * Returns the validated media type associated with the Content-Type header.
+     *
+     * <code>
+     * $type = Type::parse('text/html; charset=utf-8');
+     *
+     * $type->content()->value(); // text/html
+     * $type->content()->mediaType()->value(); // text/html
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Header\Item::content() To retrieve the underlying header value.
+     *
+     * @return \FireHub\Adapter\HTTP\Header\Media\MediaType Content media type.
+     */
+    public function content ():MediaType {
+
+        /** @var MediaType */
+        return parent::content();
+
+    }
+
 }

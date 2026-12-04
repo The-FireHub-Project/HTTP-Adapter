@@ -69,8 +69,8 @@ final readonly class Language {
      * Client language preferences, or null when the Accept-Language header is absent.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException
-     * If an invalid preference is produced.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
+     * produced.
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Preference Effective preference, or null if no range matches.
      */
@@ -119,8 +119,8 @@ final readonly class Language {
      * Accepted language range and its associated attributes.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException
-     * If an invalid preference is produced.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
+     * produced.
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Preference Matching preference, or null if not matched.
      */
