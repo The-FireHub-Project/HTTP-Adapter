@@ -7,7 +7,7 @@
  * @copyright 2026-present The FireHub Project - All rights reserved
  * @license https://opensource.org/license/Apache-2-0 Apache License, Version 2.0
  *
- * @php-version >=8.2
+ * @php-version >=8.5
  * @package Adapter\HTTP
  */
 
@@ -15,6 +15,9 @@ namespace FireHub\Adapter\HTTP\Negotiation;
 
 use FireHub\Adapter\HTTP\Header\Accept\Matcher\ {
     Encoding, Language, MediaType
+};
+use FireHub\Adapter\HTTP\Negotiation\Exception\ {
+    NoAvailableRepresentationException, NotAcceptableException
 };
 
 /**
@@ -121,6 +124,65 @@ final readonly class Negotiator {
         }
 
         return $best;
+
+    }
+
+    /**
+     * ### Negotiates an acceptable HTTP representation or fails
+     *
+     * Selects an available server representation according to the client content negotiation preferences.
+     *
+     * An empty representation collection represents a server-side availability failure.
+     *
+     * When server representations are available but none satisfy the client preferences, a not acceptable exception
+     * is thrown.
+     *
+     * <code>
+     * $negotiator = new Negotiator;
+     *
+     * $selection = $negotiator->negotiateOrFail(
+     *     new Preferences(
+     *         media_type: Accept::parse('application/json')
+     *     ),
+     *     new Offers(
+     *         new Representation(Type::parse('text/html')),
+     *         new Representation(Type::parse('application/json'))
+     *     )
+     * );
+     *
+     * $selection->mediaType()->value(); // application/json
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Offers::isEmpty() To determine server representation availability.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Negotiator::negotiate() To select an acceptable representation.
+     *
+     * @param \FireHub\Adapter\HTTP\Negotiation\Preferences $preferences <p>
+     * Client content negotiation preferences.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Offers $offers <p>
+     * Available server representations.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If no server
+     * representations are available.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If none of the available server
+     * representations satisfy the client preferences.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
+     * produced.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidSelectionException If an invalid representation
+     * selection is produced.
+     *
+     * @return \FireHub\Adapter\HTTP\Negotiation\Selection Selected HTTP representation.
+     */
+    public function negotiateOrFail (Preferences $preferences, Offers $offers):Selection {
+
+        if ($offers->isEmpty())
+            throw new NoAvailableRepresentationException;
+
+        return $this->negotiate($preferences, $offers)
+            ?? throw new NotAcceptableException;
 
     }
 
