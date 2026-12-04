@@ -14,6 +14,9 @@
 namespace FireHub\Adapter\HTTP\Router;
 
 use FireHub\Adapter\HTTP\Request\Method;
+use FireHub\Adapter\HTTP\Response\ {
+    Metadata\Compiler as ResponseMetadataCompiler, Attribute as ResponseAttribute,
+};
 use FireHub\Adapter\HTTP\Router\ {
     Constraint\Integer, Constraint\Number, Route\Name
 };
@@ -64,6 +67,16 @@ final class RouteBuilder {
      * @var array<non-empty-string, \FireHub\Adapter\HTTP\Router\Constraint>
      */
     private array $constraints = [];
+
+    /**
+     * ### Route response attributes
+     *
+     * Declarative response attributes in their registration order.
+     * @since 1.0.0
+     *
+     * @var list<\FireHub\Adapter\HTTP\Response\Attribute>
+     */
+    private array $response_attributes = [];
 
     /**
      * ### Route middleware
@@ -231,6 +244,52 @@ final class RouteBuilder {
     }
 
     /**
+     * ### Appends route response attributes
+     *
+     * Registers declarative response attributes associated with the route.
+     *
+     * Multiple calls append attributes while preserving their registration order.
+     *
+     * Attributes are compiled into immutable response metadata when the route is built.
+     *
+     * <code>
+     * $builder->response(
+     *     new \FireHub\Adapter\HTTP\Response\Attribute\Status(
+     *         \FireHub\Adapter\HTTP\Response\Status\Standard::CREATED
+     *     ),
+     *     new \FireHub\Adapter\HTTP\Response\Attribute\Cache(
+     *         new \FireHub\Adapter\HTTP\Header\Cache\Control(
+     *             new \FireHub\Adapter\HTTP\Header\Cache\Directive\NoStore
+     *         )
+     *     )
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses self::assertConfigurable() To ensure the builder is not already built.
+     *
+     * @param \FireHub\Adapter\HTTP\Response\Attribute ...$attributes <p>
+     * Declarative response attributes to append.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
+     * been built.
+     *
+     * @return self Current builder.
+     */
+    public function response (ResponseAttribute ...$attributes):self {
+
+        $this->assertConfigurable();
+
+        foreach ($attributes as $attribute)
+            $this->response_attributes[] = $attribute;
+
+        return $this;
+
+    }
+
+    /**
      * ### Appends route middleware
      *
      * Adds middleware class references in their execution order.
@@ -274,19 +333,27 @@ final class RouteBuilder {
      *
      * Creates a route from the current configuration and prevents further modifications to this builder.
      *
+     * Route response attributes are compiled into immutable response metadata during route construction.
+     *
      * <code>
      * $route = $builder->build();
+     *
+     * $route->responseMetadata();
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::assertConfigurable() To ensure the builder is not already built.
+     * @uses self::assertConfigurable() To ensure the builder is not already built.
+     * @uses \FireHub\Runtime\Arr\Inspection::inArray() To validate route parameter constraints.
+     * @uses \FireHub\Adapter\HTTP\Response\Metadata\Compiler::compile() To compile response attributes.
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
+     * response attribute is encountered.
      *
      * @return \FireHub\Adapter\HTTP\Router\Route Immutable route definition.
      *
@@ -306,12 +373,17 @@ final class RouteBuilder {
                 "Route parameter '$parameter' does not exist."
             );
 
+        $response_metadata = new ResponseMetadataCompiler()->compile(
+            ...$this->response_attributes
+        );
+
         $route = new Route(
             $this->method,
             $pattern,
             $this->handler,
             $this->name,
             $this->constraints,
+            $response_metadata,
             ...$this->middleware
         );
 
