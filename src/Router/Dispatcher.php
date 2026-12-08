@@ -19,7 +19,7 @@ use FireHub\Adapter\HTTP\ {
 };
 use FireHub\Adapter\HTTP\Response\ {
     Encoder\Processor as EncodingProcessor, Metadata\Processor as MetadataProcessor, Resolver\Chain,
-    Status\Standard as ResponseStatus, Resolver
+    Status\Standard as ResponseStatus, Headers, Resolver
 };
 use FireHub\Adapter\HTTP\Negotiation\ {
     Metadata as NegotiationMetadata, Offers\Factory, Negotiator, Phase, Preferences, Selection
@@ -103,9 +103,9 @@ final readonly class Dispatcher {
      * Executes the matched route handler through its configured middleware pipeline.
      *
      * The resulting HTTP response is processed for content encoding after the middleware pipeline has completed,
-     * provided that internal response content encoding processing is enabled.
+     * provided that internal content encoding processing is enabled.
      *
-     * Unsuccessful content negotiation results in a 406 Not Acceptable response.
+     * Unsuccessful content negotiation is handled by its corresponding execution phase.
      *
      * Internal execution, configuration, and encoding failures are propagated to the surrounding execution layer.
      * @since 1.0.0
@@ -113,7 +113,7 @@ final readonly class Dispatcher {
      * @uses self::execute() To execute and resolve the route handler.
      * @uses self::encode() To process final response content encoding.
      * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::route() To retrieve the matched route.
-     * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve the route middleware.
+     * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve route middleware.
      * @uses \FireHub\Adapter\HTTP\Middleware\Pipeline::handle() To execute the middleware pipeline.
      *
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
@@ -125,44 +125,33 @@ final readonly class Dispatcher {
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the route handler is invalid.
      * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If resolution fails.
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If no server
-     * representations are available.
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If a preference is invalid.
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidSelectionException If a selection is invalid.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If none are available.
      *
      * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
     public function dispatch (RouteMatch $match, ExecutionContext $context):Response {
 
-        try {
+        $middleware = $match->route()->middleware();
 
-            $middleware = $match->route()->middleware();
+        if ($middleware === []) {
 
-            if ($middleware === []) {
+            $response = $this->execute($match, $context);
 
-                $response = $this->execute($match, $context);
+        } else {
 
-            } else {
+            $pipeline = new Pipeline(
+                fn (ExecutionContext $context):Response => $this->execute(
+                    $match,
+                    $context
+                ),
+                ...$middleware
+            );
 
-                $pipeline = new Pipeline(
-                    fn (ExecutionContext $context):Response => $this->execute(
-                        $match,
-                        $context
-                    ),
-                    ...$middleware
-                );
-
-                $response = $pipeline->handle($context);
-
-            }
-
-            return $this->encode($response, $match, $context);
-
-        } catch (NotAcceptableException) {
-
-            return new Response(ResponseStatus::NOT_ACCEPTABLE);
+            $response = $pipeline->handle($context);
 
         }
+
+        return $this->encode($response, $match, $context);
 
     }
 
@@ -226,16 +215,20 @@ final readonly class Dispatcher {
      *
      * Negotiates the response representation before controller execution when the route declares media types.
      *
+     * Unsuccessful early content negotiation produces a Not Acceptable response without executing the route handler.
+     *
      * The selected representation is made available through the action context and forwarded to the response resolver.
      *
      * Explicit HTTP responses bypass declarative response metadata processing.
      *
      * Other action results are resolved and processed according to the route response metadata.
      *
-     * All successfully negotiated responses include the corresponding Vary header dependencies.
+     * Early content negotiation dependencies are included in both successful and unsuccessful responses.
      * @since 1.0.0
      *
      * @uses self::negotiate() To select an early response representation.
+     * @uses self::negotiationVary() To determine early content negotiation dependencies.
+     * @uses self::notAcceptable() To create an unsuccessful negotiation response.
      * @uses self::invoke() To invoke the route handler.
      * @uses self::applyNegotiationVary() To apply early content negotiation dependencies.
      * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the action result.
@@ -248,7 +241,6 @@ final readonly class Dispatcher {
      * Current HTTP execution context.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable representation exists.
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If none are available.
      * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If resolution fails.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If metadata is unsupported.
@@ -260,7 +252,17 @@ final readonly class Dispatcher {
 
         $metadata = $match->route()->responseMetadata();
 
-        $selection = $this->negotiate($match, $context);
+        try {
+
+            $selection = $this->negotiate($match, $context);
+
+        } catch (NotAcceptableException) {
+
+            return $this->notAcceptable(
+                $this->negotiationVary($metadata->negotiation())
+            );
+
+        }
 
         $action_context = new ActionContext(
             $context,
@@ -382,17 +384,21 @@ final readonly class Dispatcher {
      * Negotiates and applies an acceptable content coding to the final HTTP response according to client preferences
      * and explicitly declared route content codings.
      *
+     * Unsuccessful content coding negotiation produces a Not Acceptable response while preserving existing Vary
+     * dependencies and adding the Accept-Encoding dependency.
+     *
      * Returns the original response when internal content encoding processing is disabled.
      * @since 1.0.0
      *
-     * @template TResponse of \FireHub\Adapter\HTTP\Response
-     *
+     * @uses self::notAcceptable() To create an unsuccessful negotiation response.
      * @uses \FireHub\Adapter\HTTP\ExecutionContext::request() To retrieve the HTTP request.
      * @uses \FireHub\Adapter\HTTP\Request\Headers::getAcceptEncoding() To retrieve client content coding preferences.
      * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::encodings() To retrieve declared content codings.
      * @uses \FireHub\Adapter\HTTP\Response\Encoder\Processor::process() To process response content encoding.
+     * @uses \FireHub\Adapter\HTTP\Response\Headers::getVary() To retrieve existing Vary dependencies.
+     * @uses \FireHub\Adapter\HTTP\Header\Vary::add() To add the content coding negotiation dependency.
      *
-     * @param TResponse $response <p>
+     * @param \FireHub\Adapter\HTTP\Response $response <p>
      * Final HTTP response.
      * </p>
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
@@ -402,22 +408,35 @@ final readonly class Dispatcher {
      * Current HTTP execution context.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable content coding exists.
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If a preference is invalid.
      * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncoderNotFoundException If no encoder is registered.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncoderUnavailableException If the encoder is unavailable.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\UnsupportedBodyException If the body is unsupported.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncodingException If body encoding fails.
      *
-     * @return TResponse Processed HTTP response.
+     * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
     private function encode (Response $response, RouteMatch $match, ExecutionContext $context):Response {
 
         if ($this->encoding_processor === null)
             return $response;
 
-        return $this->encoding_processor->process(
-            $response,
-            $context->request()->headers()->getAcceptEncoding(),
-            $match->route()->responseMetadata()->negotiation()->encodings()
-        );
+        try {
+
+            return $this->encoding_processor->process(
+                $response,
+                $context->request()->headers()->getAcceptEncoding(),
+                $match->route()->responseMetadata()->negotiation()->encodings()
+            );
+
+        } catch (NotAcceptableException) {
+
+            $vary = $response->headers()->getVary() ?? new Vary;
+
+            return $this->notAcceptable(
+                $vary->add(new Name('Accept-Encoding'))
+            );
+
+        }
 
     }
 
@@ -493,6 +512,39 @@ final readonly class Dispatcher {
 
         return $response->withHeaders(
             $response->headers()->addVary($vary)
+        );
+
+    }
+
+    /**
+     * ### Creates an HTTP Not Acceptable response
+     *
+     * Creates a response without a body when no acceptable representation can be selected.
+     *
+     * The supplied Vary dependencies identify the request header fields that may influence representation selection.
+     *
+     * An empty Vary collection does not produce a Vary header.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Response\Headers::empty() To create an empty response header collection.
+     * @uses \FireHub\Adapter\HTTP\Response\Headers::withVary() To apply content negotiation dependencies.
+     *
+     * @param \FireHub\Adapter\HTTP\Header\Vary $vary <p>
+     * Request header fields influencing representation selection.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldNameException If the header name is invalid.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the header value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return \FireHub\Adapter\HTTP\Response Not Acceptable response.
+     */
+    private function notAcceptable (Vary $vary):Response {
+
+        return new Response(
+            ResponseStatus::NOT_ACCEPTABLE,
+            headers: Headers::empty()->withVary($vary)
         );
 
     }

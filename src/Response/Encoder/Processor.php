@@ -16,7 +16,8 @@ namespace FireHub\Adapter\HTTP\Response\Encoder;
 use FireHub\Adapter\HTTP\Header\ {
     Accept\Encoding as AcceptEncoding, Accept\Matcher\Encoding as EncodingMatcher,
     Coding\Content\Value,
-    Content\Encoding as ContentEncoding
+    Content\Encoding as ContentEncoding,
+    Name, Vary
 };
 use FireHub\Adapter\HTTP\ {
     Response\Encoder, Response
@@ -64,39 +65,55 @@ final readonly class Processor {
     /**
      * ### Processes HTTP response content encoding
      *
-     * Preserves responses without a representation and evaluates existing content codings before attempting
-     * automatic response encoding.
+     * Negotiates and applies an acceptable content coding to an HTTP response representation.
      *
-     * An empty allowed list indicates that no explicit content-coding restrictions are declared.
+     * Previously encoded responses are validated against client preferences and explicitly allowed content codings
+     * without applying additional encoding.
      *
-     * The original response type is preserved.
+     * Responses without an applicable representation are returned unchanged.
+     *
+     * Responses subject to content coding negotiation include the Accept-Encoding Vary dependency, regardless of
+     * whether the selected content coding is identity or a compression format.
      * @since 1.0.0
      *
      * @template TResponse of \FireHub\Adapter\HTTP\Response
      *
-     * @uses \FireHub\Adapter\HTTP\Response\Encoder\Processor::hasRepresentation() To check for a representation.
-     * @uses \FireHub\Adapter\HTTP\Response\Encoder\Processor::assertAcceptable() To evaluate existing content codings.
-     * @uses \FireHub\Adapter\HTTP\Response\Encoder\Negotiator::negotiate() To select a content coding.
+     * @uses self::hasRepresentation() To determine whether content coding negotiation is applicable.
+     * @uses self::assertAcceptable() To validate existing response content codings.
+     * @uses self::applyVary() To apply content coding negotiation dependencies.
+     * @uses \FireHub\Adapter\HTTP\Response\Headers::getContentEncoding() To retrieve existing content codings.
+     * @uses \FireHub\Adapter\HTTP\Response\Encoder\Negotiator::negotiate() To select an acceptable content coding.
      * @uses \FireHub\Adapter\HTTP\Response\Encoder::encode() To apply the selected content coding.
      *
      * @param TResponse $response <p>
      * HTTP response to process.
      * </p>
      * @param null|\FireHub\Adapter\HTTP\Header\Accept\Encoding $accept [optional] <p>
-     * Client content coding preferences.
+     * Client content coding preferences, or null when the Accept-Encoding header is absent.
      * </p>
      * @param list<\FireHub\Adapter\HTTP\Header\Coding\Content\Value> $allowed [optional] <p>
-     * Explicitly permitted server content codings.
+     * Explicitly allowed content codings.
+     *
+     * An empty collection imposes no additional content coding restrictions.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable content coding
-     * is available.
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If a preference is invalid.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable content coding exists.
      * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncoderNotFoundException If no encoder is registered.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncoderUnavailableException If the encoder is unavailable.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\UnsupportedBodyException If the body is unsupported.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncodingException If body encoding fails.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldNameException If a header name is invalid.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If a header value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
      * @return TResponse Processed HTTP response.
      */
-    public function process (Response $response, ?AcceptEncoding $accept = null, array $allowed = []):Response {
+    public function process (
+        Response $response,
+        ?AcceptEncoding $accept = null,
+        array $allowed = []
+    ):Response {
 
         if (!$this->hasRepresentation($response))
             return $response;
@@ -107,7 +124,7 @@ final readonly class Processor {
 
             $this->assertAcceptable($existing, $accept, $allowed);
 
-            return $response;
+            return $this->applyVary($response);
 
         }
 
@@ -117,7 +134,9 @@ final readonly class Processor {
             $allowed
         );
 
-        return $this->encoder->encode($response, $encoding);
+        return $this->applyVary(
+            $this->encoder->encode($response, $encoding)
+        );
 
     }
 
@@ -231,6 +250,43 @@ final readonly class Processor {
                 return true;
 
         return false;
+
+    }
+
+    /**
+     * ### Applies content coding negotiation dependencies to an HTTP response
+     *
+     * Adds the Accept-Encoding request header field to the existing Vary header.
+     *
+     * Existing Vary field names are preserved, duplicate names are removed, and wildcard semantics are respected.
+     *
+     * The concrete HTTP response type is preserved.
+     * @since 1.0.0
+     *
+     * @template TResponse of \FireHub\Adapter\HTTP\Response
+     *
+     * @uses \FireHub\Adapter\HTTP\Response::headers() To retrieve response headers.
+     * @uses \FireHub\Adapter\HTTP\Response\Headers::addVary() To merge Vary header fields.
+     * @uses \FireHub\Adapter\HTTP\Response::withHeaders() To update response headers.
+     *
+     * @param TResponse $response <p>
+     * HTTP response subject to content coding negotiation.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldNameException If the header name is invalid.
+     * @throws \FireHub\Adapter\HTTP\Header\Exception\InvalidFieldValueException If the header value is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return TResponse Updated HTTP response.
+     */
+    private function applyVary (Response $response):Response {
+
+        return $response->withHeaders(
+            $response->headers()->addVary(
+                new Vary(new Name('Accept-Encoding'))
+            )
+        );
 
     }
 
