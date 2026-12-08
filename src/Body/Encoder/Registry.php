@@ -13,8 +13,9 @@
 
 namespace FireHub\Adapter\HTTP\Body\Encoder;
 
-use Countable;
-use FireHub\Adapter\HTTP\Body\Encoder;
+use FireHub\Adapter\HTTP\ {
+    Body\Encoder, Body
+};
 use FireHub\Adapter\HTTP\Header\Coding\ {
     Content\Value, Content
 };
@@ -22,6 +23,7 @@ use FireHub\Adapter\HTTP\Body\Encoder\Exception\ {
     DuplicateEncoderException, EncoderNotFoundException, InvalidEncoderException
 };
 use FireHub\Runtime;
+use Countable;
 
 /**
  * ### HTTP body encoder registry
@@ -273,6 +275,38 @@ final readonly class Registry implements Countable {
 
         foreach ($this->available() as $encoder)
             $encodings[] = $encoder->encoding();
+
+        return $encodings;
+
+    }
+
+    /**
+     * ### Returns available HTTP content codings supported by a body
+     *
+     * Evaluates encoder availability and compatibility with the supplied HTTP body.
+     *
+     * Content codings are returned in their original encoder registration order.
+     *
+     * Identity coding is not included because it does not require an encoder.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Body\Encoder\Registry::available() To retrieve available encoders.
+     * @uses \FireHub\Adapter\HTTP\Body\Encoder::supports() To evaluate body compatibility.
+     * @uses \FireHub\Adapter\HTTP\Body\Encoder::encoding() To retrieve encoder content codings.
+     *
+     * @param \FireHub\Adapter\HTTP\Body $body <p>
+     * HTTP body to evaluate.
+     * </p>
+     *
+     * @return list<\FireHub\Adapter\HTTP\Header\Coding\Content\Value> Supported HTTP content codings.
+     */
+    public function supportedEncodings (Body $body):array {
+
+        $encodings = [];
+
+        foreach ($this->available() as $encoder)
+            if ($encoder->supports($body))
+                $encodings[] = $encoder->encoding();
 
         return $encodings;
 
