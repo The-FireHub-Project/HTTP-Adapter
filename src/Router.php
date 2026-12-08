@@ -18,7 +18,7 @@ use FireHub\Adapter\HTTP\Request\ {
     Method
 };
 use FireHub\Adapter\HTTP\Response\ {
-    Metadata\Processor, Resolver\Chain, Status\Standard as ResponseStatus,
+    Encoder\Processor as EncodingProcessor, Metadata\Processor, Resolver\Chain, Status\Standard as ResponseStatus,
     Headers, Resolver
 };
 use FireHub\Adapter\HTTP\Header\Allow;
@@ -92,10 +92,18 @@ final class Router implements Handler {
      * @param \FireHub\Adapter\HTTP\Response\Metadata\Processor $processor [optional] <p>
      * Response metadata processor responsible for applying declarative response configuration.
      * </p>
+     * @param null|\FireHub\Adapter\HTTP\Response\Encoder\Processor $encoding_processor [optional] <p>
+     * Processor responsible for negotiating and applying response content codings.
+     *
+     * A null value disables internal response content encoding processing.
+     * </p>
      *
      * @return void
      */
-    public function __construct (?Storage $storage = null, Resolver $resolver = new Chain, Processor $processor = new Processor) {
+    public function __construct (
+        ?Storage $storage = null, Resolver $resolver = new Chain,
+        Processor $processor = new Processor, ?EncodingProcessor $encoding_processor = null
+    ) {
 
         $this->storage = $storage ?? new Map;
 
@@ -103,7 +111,8 @@ final class Router implements Handler {
 
         $this->dispatcher = new Dispatcher(
             $resolver,
-            $processor
+            $processor,
+            encoding_processor: $encoding_processor
         );
 
     }

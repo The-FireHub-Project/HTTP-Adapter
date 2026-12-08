@@ -18,7 +18,10 @@ use FireHub\Adapter\HTTP\ {
     Controller, ExecutionContext, Response
 };
 use FireHub\Adapter\HTTP\Response\ {
-    Metadata\Processor, Resolver\Chain, Resolver
+    Encoder\Processor as EncodingProcessor, Metadata\Processor as MetadataProcessor, Resolver\Chain, Resolver
+};
+use FireHub\Adapter\HTTP\Negotiation\ {
+    Offers\Factory, Negotiator, Phase, Preferences, Selection
 };
 use FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException;
 use FireHub\Runtime;
@@ -67,12 +70,26 @@ final readonly class Dispatcher {
      * @param \FireHub\Adapter\HTTP\Response\Metadata\Processor $processor [optional] <p>
      * Response metadata processor responsible for applying declarative response configuration.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Negotiator $negotiator [optional] <p>
+     * HTTP representation negotiator.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Offers\Factory $offers [optional] <p>
+     * Factory responsible for creating available HTTP representations.
+     * </p>
+     * @param null|\FireHub\Adapter\HTTP\Response\Encoder\Processor $encoding_processor [optional] <p>
+     * Processor responsible for negotiating and applying response content codings.
+     *
+     * A null value disables internal response content encoding processing.
+     * </p>
      *
      * @return void
      */
     public function __construct (
         private Resolver $resolver = new Chain,
-        private Processor $processor = new Processor
+        private MetadataProcessor $processor = new MetadataProcessor,
+        private Negotiator $negotiator = new Negotiator,
+        private Factory $offers = new Factory,
+        private ?EncodingProcessor $encoding_processor = null
     ) {}
 
     /**
@@ -80,20 +97,14 @@ final readonly class Dispatcher {
      *
      * Executes the matched route handler through its configured middleware pipeline.
      *
-     * The route action result is resolved into an HTTP response before being returned through the middleware pipeline.
-     *
-     * <code>
-     * $response = $dispatcher->dispatch(
-     *     $match,
-     *     $context
-     * );
-     * </code>
-     *
+     * The resulting HTTP response is processed for content encoding after the middleware pipeline has completed,
+     * provided that internal response content encoding processing is enabled.
      * @since 1.0.0
      *
      * @uses self::execute() To execute and resolve the route handler.
+     * @uses self::encode() To process final response content encoding.
      * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::route() To retrieve the matched route.
-     * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve the route middleware.
+     * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve route middleware.
      * @uses \FireHub\Adapter\HTTP\Middleware\Pipeline::handle() To execute the middleware pipeline.
      *
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
@@ -103,50 +114,108 @@ final readonly class Dispatcher {
      * Current HTTP execution context.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the resolved controller or its
-     * action is invalid.
-     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If the returned action
-     * result is not supported by the configured response resolver.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the route handler is invalid.
+     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If resolution fails.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable representation exists.
      *
-     * @return \FireHub\Adapter\HTTP\Response Resolved HTTP response.
+     * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
     public function dispatch (RouteMatch $match, ExecutionContext $context):Response {
 
         $middleware = $match->route()->middleware();
 
-        if ($middleware === [])
-            return $this->execute($match, $context);
+        if ($middleware === []) {
 
-        $pipeline = new Pipeline(
-            fn (ExecutionContext $context):Response => $this->execute(
-                $match,
-                $context
-            ),
-            ...$middleware
-        );
+            $response = $this->execute($match, $context);
 
-        return $pipeline->handle($context);
+        } else {
+
+            $pipeline = new Pipeline(
+                fn (ExecutionContext $context):Response => $this->execute(
+                    $match,
+                    $context
+                ),
+                ...$middleware
+            );
+
+            $response = $pipeline->handle($context);
+
+        }
+
+        return $this->encode($response, $match, $context);
 
     }
 
     /**
-     * ### Executes a matched route action
+     * ### Negotiates the response representation before controller execution
      *
-     * Creates the route action context and invokes the matched route handler.
+     * Negotiation is performed only when the route explicitly declares available media types.
      *
-     * Explicit HTTP responses are returned without applying declarative response metadata, preserving the response
-     * configuration provided by the route handler.
+     * Routes without media type declarations defer representation selection to response resolution.
      *
-     * Other supported action results are resolved into HTTP responses and processed using the compiled response
-     * metadata associated with the matched route.
-     *
-     * The resulting response is returned to the surrounding middleware pipeline.
-     *
+     * Content coding negotiation is deferred until the final HTTP response is available.
      * @since 1.0.0
      *
+     * @uses \FireHub\Adapter\HTTP\Router\Route::responseMetadata() To retrieve route response metadata.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::hasMediaTypes() To detect media type declarations.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Preferences::fromHeaders() To retrieve client preferences.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Offers\Factory::create() To create server representations.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Negotiator::negotiateOrFail() To select a representation.
+     *
+     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * Matched HTTP route.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
+     * Current HTTP execution context.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If no server
+     * representations are available.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable representation exists.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If a preference is invalid.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidSelectionException If a selection is invalid.
+     *
+     * @return null|\FireHub\Adapter\HTTP\Negotiation\Selection Selected representation, or null if not negotiated.
+     */
+    private function negotiate (RouteMatch $match, ExecutionContext $context):?Selection {
+
+        $metadata = $match->route()->responseMetadata()->negotiation();
+
+        if (!$metadata->hasMediaTypes())
+            return null;
+
+        $preferences = Preferences::fromHeaders(
+            $context->request()->headers()
+        );
+
+        $offers = $this->offers->create(
+            $metadata,
+            phase: Phase::EARLY
+        );
+
+        return $this->negotiator->negotiateOrFail(
+            $preferences,
+            $offers,
+            Phase::EARLY
+        );
+
+    }
+
+    /**
+     * ### Executes a matched HTTP route action
+     *
+     * Negotiates the response representation before controller execution when the route declares media types.
+     *
+     * The selected representation is made available through the action context and forwarded to the response resolver.
+     *
+     * Explicit HTTP responses bypass declarative response metadata processing.
+     *
+     * Other action results are resolved and processed according to the route response metadata.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Router\Dispatcher::negotiate() To select an early response representation.
      * @uses \FireHub\Adapter\HTTP\Router\Dispatcher::invoke() To invoke the route handler.
-     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the route action result.
-     * @uses \FireHub\Adapter\HTTP\Router\Route::responseMetadata() To retrieve compiled response metadata.
+     * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the action result.
      * @uses \FireHub\Adapter\HTTP\Response\Metadata\Processor::process() To apply response metadata.
      *
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
@@ -156,26 +225,41 @@ final readonly class Dispatcher {
      * Current HTTP execution context.
      * </p>
      *
-     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If the route action
-     * result cannot be resolved.
-     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
-     * response header operation is encountered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the resolved controller is
-     * invalid, its action is not callable, or a route parameter conflicts with a reserved argument.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable representation exists.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If none are available.
+     * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If resolution fails.
+     * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If metadata is unsupported.
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the controller handler is invalid.
      *
      * @return \FireHub\Adapter\HTTP\Response Resulting HTTP response.
      */
     private function execute (RouteMatch $match, ExecutionContext $context):Response {
 
-        $action_context = new ActionContext($context, $match);
+        $selection = $this->negotiate($match, $context);
 
-        $result = $this->invoke($match, $context, $action_context);
+        $action_context = new ActionContext(
+            $context,
+            $match,
+            $selection
+        );
+
+        $result = $this->invoke(
+            $match,
+            $context,
+            $action_context
+        );
 
         if ($result instanceof Response)
             return $result;
 
+        $response = $this->resolver->resolve(
+            $result,
+            $context,
+            $selection
+        );
+
         return $this->processor->process(
-            $this->resolver->resolve($result, $context),
+            $response,
             $match->route()->responseMetadata()
         );
 
@@ -265,6 +349,51 @@ final readonly class Dispatcher {
                 'context' => $action_context,
                 ...$parameters
             ]
+        );
+
+    }
+
+    /**
+     * ### Processes final HTTP response content encoding
+     *
+     * Negotiates and applies an acceptable content coding to the final HTTP response according to client preferences
+     * and explicitly declared route content codings.
+     *
+     * Returns the original response when internal content encoding processing is disabled.
+     * @since 1.0.0
+     *
+     * @template TResponse of \FireHub\Adapter\HTTP\Response
+     *
+     * @uses \FireHub\Adapter\HTTP\ExecutionContext::request() To retrieve the HTTP request.
+     * @uses \FireHub\Adapter\HTTP\Request\Headers::getAcceptEncoding() To retrieve client content coding preferences.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::encodings() To retrieve declared content codings.
+     * @uses \FireHub\Adapter\HTTP\Response\Encoder\Processor::process() To process response content encoding.
+     *
+     * @param TResponse $response <p>
+     * Final HTTP response.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * Matched HTTP route.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
+     * Current HTTP execution context.
+     * </p>
+     *
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable content coding exists.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If a preference is invalid.
+     * @throws \FireHub\Adapter\HTTP\Body\Encoder\Exception\EncoderNotFoundException If no encoder is registered.
+     *
+     * @return TResponse Processed HTTP response.
+     */
+    private function encode (Response $response, RouteMatch $match, ExecutionContext $context):Response {
+
+        if ($this->encoding_processor === null)
+            return $response;
+
+        return $this->encoding_processor->process(
+            $response,
+            $context->request()->headers()->getAcceptEncoding(),
+            $match->route()->responseMetadata()->negotiation()->encodings()
         );
 
     }
