@@ -22,7 +22,10 @@ use FireHub\Adapter\HTTP\Response\ {
     Status\Standard as ResponseStatus, Resolver
 };
 use FireHub\Adapter\HTTP\Negotiation\ {
-    Offers\Factory, Negotiator, Phase, Preferences, Selection
+    Metadata as NegotiationMetadata, Offers\Factory, Negotiator, Phase, Preferences, Selection
+};
+use FireHub\Adapter\HTTP\Header\ {
+    Name, Vary
 };
 use FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException;
 use FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException;
@@ -228,10 +231,13 @@ final readonly class Dispatcher {
      * Explicit HTTP responses bypass declarative response metadata processing.
      *
      * Other action results are resolved and processed according to the route response metadata.
+     *
+     * All successfully negotiated responses include the corresponding Vary header dependencies.
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\Dispatcher::negotiate() To select an early response representation.
-     * @uses \FireHub\Adapter\HTTP\Router\Dispatcher::invoke() To invoke the route handler.
+     * @uses self::negotiate() To select an early response representation.
+     * @uses self::invoke() To invoke the route handler.
+     * @uses self::applyNegotiationVary() To apply early content negotiation dependencies.
      * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the action result.
      * @uses \FireHub\Adapter\HTTP\Response\Metadata\Processor::process() To apply response metadata.
      *
@@ -252,6 +258,8 @@ final readonly class Dispatcher {
      */
     private function execute (RouteMatch $match, ExecutionContext $context):Response {
 
+        $metadata = $match->route()->responseMetadata();
+
         $selection = $this->negotiate($match, $context);
 
         $action_context = new ActionContext(
@@ -266,18 +274,16 @@ final readonly class Dispatcher {
             $action_context
         );
 
-        if ($result instanceof Response)
-            return $result;
+        $response = $result instanceof Response
+            ? $result
+            : $this->processor->process(
+                $this->resolver->resolve($result, $context, $selection),
+                $metadata
+            );
 
-        $response = $this->resolver->resolve(
-            $result,
-            $context,
-            $selection
-        );
-
-        return $this->processor->process(
+        return $this->applyNegotiationVary(
             $response,
-            $match->route()->responseMetadata()
+            $metadata->negotiation()
         );
 
     }
@@ -411,6 +417,82 @@ final readonly class Dispatcher {
             $response,
             $context->request()->headers()->getAcceptEncoding(),
             $match->route()->responseMetadata()->negotiation()->encodings()
+        );
+
+    }
+
+    /**
+     * ### Determines the request header fields influencing early content negotiation
+     *
+     * Media type negotiation depends on the Accept request header.
+     *
+     * Language negotiation depends on the Accept-Language request header when available languages are explicitly
+     * declared.
+     *
+     * Routes without declared media types do not participate in early content negotiation.
+     *
+     * Content coding negotiation is handled separately during final response encoding.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::hasMediaTypes() To detect media type declarations.
+     * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::hasLanguages() To detect language declarations.
+     *
+     * @param \FireHub\Adapter\HTTP\Negotiation\Metadata $metadata <p>
+     * Declarative content negotiation metadata.
+     * </p>
+     *
+     * @return \FireHub\Adapter\HTTP\Header\Vary Request header fields influencing early content negotiation.
+     */
+    private function negotiationVary (NegotiationMetadata $metadata):Vary {
+
+        if (!$metadata->hasMediaTypes())
+            return new Vary;
+
+        $names = [new Name('Accept')];
+
+        if ($metadata->hasLanguages())
+            $names[] = new Name('Accept-Language');
+
+        return new Vary(...$names);
+
+    }
+
+    /**
+     * ### Applies early content negotiation dependencies to an HTTP response
+     *
+     * Merges request header fields influencing early content negotiation with the existing Vary header.
+     *
+     * Returns the original response when no early content negotiation dependencies exist.
+     *
+     * The concrete HTTP response type is preserved.
+     * @since 1.0.0
+     *
+     * @template TResponse of \FireHub\Adapter\HTTP\Response
+     *
+     * @uses self::negotiationVary() To determine request header dependencies.
+     * @uses \FireHub\Adapter\HTTP\Header\Vary::isEmpty() To detect an empty dependency collection.
+     * @uses \FireHub\Adapter\HTTP\Response::headers() To retrieve response headers.
+     * @uses \FireHub\Adapter\HTTP\Response\Headers::addVary() To merge Vary header fields.
+     * @uses \FireHub\Adapter\HTTP\Response::withHeaders() To update response headers.
+     *
+     * @param TResponse $response <p>
+     * HTTP response to update.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Metadata $metadata <p>
+     * Declarative content negotiation metadata.
+     * </p>
+     *
+     * @return TResponse Updated HTTP response.
+     */
+    private function applyNegotiationVary (Response $response, NegotiationMetadata $metadata):Response {
+
+        $vary = $this->negotiationVary($metadata);
+
+        if ($vary->isEmpty())
+            return $response;
+
+        return $response->withHeaders(
+            $response->headers()->addVary($vary)
         );
 
     }
