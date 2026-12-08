@@ -18,12 +18,14 @@ use FireHub\Adapter\HTTP\ {
     Controller, ExecutionContext, Response
 };
 use FireHub\Adapter\HTTP\Response\ {
-    Encoder\Processor as EncodingProcessor, Metadata\Processor as MetadataProcessor, Resolver\Chain, Resolver
+    Encoder\Processor as EncodingProcessor, Metadata\Processor as MetadataProcessor, Resolver\Chain,
+    Status\Standard as ResponseStatus, Resolver
 };
 use FireHub\Adapter\HTTP\Negotiation\ {
     Offers\Factory, Negotiator, Phase, Preferences, Selection
 };
 use FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException;
+use FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException;
 use FireHub\Runtime;
 use Closure;
 
@@ -99,12 +101,16 @@ final readonly class Dispatcher {
      *
      * The resulting HTTP response is processed for content encoding after the middleware pipeline has completed,
      * provided that internal response content encoding processing is enabled.
+     *
+     * Unsuccessful content negotiation results in a 406 Not Acceptable response.
+     *
+     * Internal execution, configuration, and encoding failures are propagated to the surrounding execution layer.
      * @since 1.0.0
      *
      * @uses self::execute() To execute and resolve the route handler.
      * @uses self::encode() To process final response content encoding.
      * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::route() To retrieve the matched route.
-     * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve route middleware.
+     * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve the route middleware.
      * @uses \FireHub\Adapter\HTTP\Middleware\Pipeline::handle() To execute the middleware pipeline.
      *
      * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
@@ -116,33 +122,44 @@ final readonly class Dispatcher {
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the route handler is invalid.
      * @throws \FireHub\Adapter\HTTP\Response\Resolver\Exception\UnsupportedResultException If resolution fails.
-     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If no acceptable representation exists.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If no server
+     * representations are available.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If a preference is invalid.
+     * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidSelectionException If a selection is invalid.
      *
      * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
     public function dispatch (RouteMatch $match, ExecutionContext $context):Response {
 
-        $middleware = $match->route()->middleware();
+        try {
 
-        if ($middleware === []) {
+            $middleware = $match->route()->middleware();
 
-            $response = $this->execute($match, $context);
+            if ($middleware === []) {
 
-        } else {
+                $response = $this->execute($match, $context);
 
-            $pipeline = new Pipeline(
-                fn (ExecutionContext $context):Response => $this->execute(
-                    $match,
-                    $context
-                ),
-                ...$middleware
-            );
+            } else {
 
-            $response = $pipeline->handle($context);
+                $pipeline = new Pipeline(
+                    fn (ExecutionContext $context):Response => $this->execute(
+                        $match,
+                        $context
+                    ),
+                    ...$middleware
+                );
+
+                $response = $pipeline->handle($context);
+
+            }
+
+            return $this->encode($response, $match, $context);
+
+        } catch (NotAcceptableException) {
+
+            return new Response(ResponseStatus::NOT_ACCEPTABLE);
 
         }
-
-        return $this->encode($response, $match, $context);
 
     }
 
