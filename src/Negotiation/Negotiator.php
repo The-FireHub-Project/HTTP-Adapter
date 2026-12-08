@@ -23,12 +23,15 @@ use FireHub\Adapter\HTTP\Negotiation\Exception\ {
 /**
  * ### HTTP content negotiator
  *
- * Selects the preferred server representation according to the client media type, language, and
- * content coding preferences.
+ * Selects the preferred server representation according to the client content negotiation preferences.
  *
- * Each available representation is evaluated independently across all negotiation dimensions.
+ * The evaluated representation dimensions depend on the selected negotiation phase.
  *
- * Representations with unacceptable preferences in any negotiation dimension are excluded.
+ * Early negotiation evaluates media type and language preferences while deferring content coding negotiation.
+ *
+ * Complete negotiation evaluates media type, language, and content coding preferences.
+ *
+ * Representations with unacceptable preferences in any evaluated negotiation dimension are excluded.
  *
  * Equally, preferred representations preserve their original server declaration order.
  *
@@ -36,6 +39,8 @@ use FireHub\Adapter\HTTP\Negotiation\Exception\ {
  * $negotiator = new Negotiator;
  *
  * $selection = $negotiator->negotiate($preferences, $offers);
+ *
+ * $early_selection = $negotiator->negotiate($preferences, $offers, Phase::EARLY);
  * </code>
  *
  * @since 1.0.0
@@ -67,9 +72,10 @@ final readonly class Negotiator {
     /**
      * ### Negotiates the preferred server representation
      *
-     * Evaluates each available server representation against the client content negotiation preferences.
+     * Evaluates each available server representation against the client content negotiation preferences according
+     * to the selected negotiation phase.
      *
-     * Only representations acceptable across all negotiation dimensions are considered for selection.
+     * Only representations acceptable across all evaluated negotiation dimensions are considered for selection.
      *
      * Equally, preferred representations preserve their original server declaration order.
      *
@@ -83,9 +89,14 @@ final readonly class Negotiator {
      *     new Representation(Type::parse('application/json'))
      * );
      *
-     * $selection = (new Negotiator)->negotiate($preferences, $offers);
+     * $selection = (new Negotiator)->negotiate(
+     *     $preferences,
+     *     $offers,
+     *     Phase::EARLY
+     * );
      *
      * $selection?->mediaType()->value();
+     * $selection?->hasEncoding(); // false, if a selection exists
      * </code>
      *
      * @since 1.0.0
@@ -99,6 +110,9 @@ final readonly class Negotiator {
      * @param \FireHub\Adapter\HTTP\Negotiation\Offers $offers <p>
      * Available server representations.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Phase $phase [optional] <p>
+     * Negotiation phase determining which representation dimensions are evaluated.
+     * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
      * produced.
@@ -107,13 +121,13 @@ final readonly class Negotiator {
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Selection Preferred selection, or null if none is acceptable.
      */
-    public function negotiate (Preferences $preferences, Offers $offers):?Selection {
+    public function negotiate (Preferences $preferences, Offers $offers, Phase $phase = Phase::COMPLETE):?Selection {
 
         $best = null;
 
         foreach ($offers as $representation) {
 
-            $selection = $this->evaluate($preferences, $representation);
+            $selection = $this->evaluate($preferences, $representation, $phase);
 
             if ($selection === null)
                 continue;
@@ -130,12 +144,13 @@ final readonly class Negotiator {
     /**
      * ### Negotiates an acceptable HTTP representation or fails
      *
-     * Selects an available server representation according to the client content negotiation preferences.
+     * Selects an available server representation according to the client content negotiation preferences and
+     * the selected negotiation phase.
      *
      * An empty representation collection represents a server-side availability failure.
      *
-     * When server representations are available but none satisfy the client preferences, a not acceptable exception
-     * is thrown.
+     * When server representations are available but none satisfy the evaluated client preferences, a not acceptable
+     * exception is thrown.
      *
      * <code>
      * $negotiator = new Negotiator;
@@ -147,10 +162,12 @@ final readonly class Negotiator {
      *     new Offers(
      *         new Representation(Type::parse('text/html')),
      *         new Representation(Type::parse('application/json'))
-     *     )
+     *     ),
+     *     Phase::EARLY
      * );
      *
      * $selection->mediaType()->value(); // application/json
+     * $selection->hasEncoding(); // false
      * </code>
      *
      * @since 1.0.0
@@ -164,11 +181,14 @@ final readonly class Negotiator {
      * @param \FireHub\Adapter\HTTP\Negotiation\Offers $offers <p>
      * Available server representations.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Phase $phase [optional] <p>
+     * Negotiation phase determining which representation dimensions are evaluated.
+     * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NoAvailableRepresentationException If no server
      * representations are available.
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\NotAcceptableException If none of the available server
-     * representations satisfy the client preferences.
+     * representations satisfy the evaluated client preferences.
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
      * produced.
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidSelectionException If an invalid representation
@@ -176,12 +196,12 @@ final readonly class Negotiator {
      *
      * @return \FireHub\Adapter\HTTP\Negotiation\Selection Selected HTTP representation.
      */
-    public function negotiateOrFail (Preferences $preferences, Offers $offers):Selection {
+    public function negotiateOrFail (Preferences $preferences, Offers $offers, Phase $phase = Phase::COMPLETE):Selection {
 
         if ($offers->isEmpty())
             throw new NoAvailableRepresentationException;
 
-        return $this->negotiate($preferences, $offers)
+        return $this->negotiate($preferences, $offers, $phase)
             ?? throw new NotAcceptableException;
 
     }
@@ -189,11 +209,13 @@ final readonly class Negotiator {
     /**
      * ### Evaluates an individual server representation
      *
-     * Determines the effective media type, language, and content coding preferences for the representation.
+     * Determines the effective representation preferences according to the selected negotiation phase.
      *
      * Representations without a declared language receive a neutral language preference.
      *
-     * Returns null if any negotiation dimension is unacceptable.
+     * Content-coding preferences remain unevaluated during early negotiation.
+     *
+     * Returns null if any evaluated negotiation dimension is unacceptable.
      * @since 1.0.0
      *
      * @uses \FireHub\Adapter\HTTP\Header\Accept\Matcher\MediaType::match() To evaluate media type preferences.
@@ -207,6 +229,9 @@ final readonly class Negotiator {
      * @param \FireHub\Adapter\HTTP\Negotiation\Representation $representation <p>
      * Available server representation.
      * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Phase $phase <p>
+     * Negotiation phase determining which representation dimensions are evaluated.
+     * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidPreferenceException If an invalid preference is
      * produced.
@@ -215,7 +240,7 @@ final readonly class Negotiator {
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Selection Representation selection, or null if unacceptable.
      */
-    private function evaluate (Preferences $preferences, Representation $representation):?Selection {
+    private function evaluate (Preferences $preferences, Representation $representation, Phase $phase):?Selection {
 
         $media_type = $this->media_type->match(
             $representation->mediaType()->content(),
@@ -235,13 +260,19 @@ final readonly class Negotiator {
         if ($language_preference === null || !$language_preference->isAcceptable())
             return null;
 
-        $encoding = $this->encoding->match(
-            $representation->encoding(),
-            $preferences->encoding()
-        );
+        $encoding = null;
 
-        if ($encoding === null || !$encoding->isAcceptable())
-            return null;
+        if ($phase === Phase::COMPLETE) {
+
+            $encoding = $this->encoding->match(
+                $representation->encoding(),
+                $preferences->encoding()
+            );
+
+            if ($encoding === null || !$encoding->isAcceptable())
+                return null;
+
+        }
 
         return new Selection(
             $representation,

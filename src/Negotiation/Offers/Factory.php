@@ -14,25 +14,27 @@
 namespace FireHub\Adapter\HTTP\Negotiation\Offers;
 
 use FireHub\Adapter\HTTP\Header\ {
-    Coding\Content\Value as Encoding, Content\Type, Language\Tag
+    Coding\Content, Coding\Content\Value as Encoding
 };
 use FireHub\Adapter\HTTP\Negotiation\ {
-    Metadata, Offers, Representation
+    Metadata, Offers, Phase, Representation
 };
-use FireHub\Runtime;
 
 /**
  * ### HTTP representation offers factory
  *
  * Creates available server representations from declarative content negotiation metadata.
  *
- * Resolves undeclared negotiation dimensions using supplied media type defaults, a language-neutral representation,
- * and identity content coding.
+ * The generated representation combinations depend on the selected negotiation phase.
  *
- * Declared content codings are filtered according to their effective availability.
+ * Early negotiation generates media type and language combinations while deferring content coding resolution.
  *
- * Representation combinations preserve the original server declaration order across media types, languages, and
- * content codings.
+ * Complete negotiation generates media type, language, and available content coding combinations.
+ *
+ * Undeclared negotiation dimensions are resolved using supplied media type defaults, a language-neutral
+ * representation, and identity content coding.
+ *
+ * Representation combinations preserve the original server declaration order across evaluated dimensions.
  *
  * This factory does not evaluate client preferences or perform content negotiation.
  *
@@ -41,10 +43,9 @@ use FireHub\Runtime;
  *
  * $offers = $factory->create(
  *     new Metadata(
- *         media_types: [Type::parse('application/json')],
- *         encodings: [Encoding::parse('gzip'), Encoding::parse('identity')]
+ *         media_types: [Type::parse('application/json')]
  *     ),
- *     available_encodings: [Encoding::parse('gzip')]
+ *     phase: Phase::EARLY
  * );
  * </code>
  *
@@ -61,32 +62,41 @@ final readonly class Factory {
      *
      * Undeclared languages produce language-neutral representations.
      *
-     * Undeclared content codings default to identity coding.
+     * During early negotiation, content-coding declarations and encoder availability are not evaluated.
      *
-     * Explicitly declared content codings are never supplemented with additional content codings.
+     * During complete negotiation, undeclared content codings default to identity coding, while explicitly
+     * declared content codings are filtered according to their availability.
+     *
+     * Explicitly declared content codings are never supplemented with additional content codings during
+     * complete negotiation.
      *
      * <code>
      * $factory = new Factory;
      *
-     * $offers = $factory->create(
-     *     new Metadata(
-     *         media_types: [
-     *             Type::parse('text/html'),
-     *             Type::parse('application/json')
-     *         ],
-     *         languages: [
-     *             new Tag('en-US'),
-     *             new Tag('hr-HR')
-     *         ],
-     *         encodings: [
-     *             Encoding::parse('gzip'),
-     *             Encoding::parse('identity')
-     *         ]
-     *     ),
-     *     available_encodings: [Encoding::parse('gzip')]
+     * $metadata = new Metadata(
+     *     media_types: [
+     *         Type::parse('text/html'),
+     *         Type::parse('application/json')
+     *     ],
+     *     languages: [
+     *         new Tag('en-US'),
+     *         new Tag('hr-HR')
+     *     ],
+     *     encodings: [
+     *         new Encoding(Content::GZIP),
+     *         new Encoding(Content::IDENTITY)
+     *     ]
      * );
      *
-     * $offers->count(); // 8
+     * $factory->create(
+     *     $metadata,
+     *     phase: Phase::EARLY
+     * )->count(); // 4
+     *
+     * $factory->create(
+     *     $metadata,
+     *     available_encodings: [new Encoding(Content::GZIP)]
+     * )->count(); // 8
      * </code>
      *
      * @since 1.0.0
@@ -104,18 +114,25 @@ final readonly class Factory {
      * </p>
      * @param list<\FireHub\Adapter\HTTP\Header\Coding\Content\Value> $available_encodings [optional] <p>
      * Content codings supported by the current execution environment.
+     *
+     * Ignored during early negotiation.
+     * </p>
+     * @param \FireHub\Adapter\HTTP\Negotiation\Phase $phase [optional] <p>
+     * Negotiation phase determining which representation combinations are generated.
      * </p>
      *
      * @return \FireHub\Adapter\HTTP\Negotiation\Offers Available server representation offers.
      */
-    public function create (Metadata $metadata, array $default_media_types = [], array $available_encodings = []):Offers {
+    public function create (Metadata $metadata, array $default_media_types = [], array $available_encodings = [], Phase $phase = Phase::COMPLETE):Offers {
 
         $media_types = $this->resolveMediaTypes($metadata, $default_media_types);
 
         if ($media_types === [])
             return Offers::empty();
 
-        $encodings = $this->resolveEncodings($metadata, $available_encodings);
+        $encodings = $phase === Phase::EARLY
+            ? [null]
+            : $this->resolveEncodings($metadata, $available_encodings);
 
         if ($encodings === [])
             return Offers::empty();
@@ -198,7 +215,6 @@ final readonly class Factory {
      *
      * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::hasEncodings() To determine explicit declarations.
      * @uses \FireHub\Adapter\HTTP\Negotiation\Metadata::encodings() To retrieve declared content codings.
-     * @uses \FireHub\Adapter\HTTP\Header\Coding\Content\Value::parse() To create identity coding.
      * @uses \FireHub\Adapter\HTTP\Negotiation\Offers\Factory::isEncodingAvailable() To determine coding availability.
      *
      * @param \FireHub\Adapter\HTTP\Negotiation\Metadata $metadata <p>
@@ -213,7 +229,7 @@ final readonly class Factory {
     private function resolveEncodings (Metadata $metadata, array $available_encodings):array {
 
         if (!$metadata->hasEncodings())
-            return [Encoding::parse('identity')];
+            return [new Encoding(Content::IDENTITY)];
 
         $encodings = [];
 
@@ -232,10 +248,10 @@ final readonly class Factory {
      *
      * Other content codings must be explicitly supported by the current execution environment.
      *
-     * Content-coding names are compared case-insensitively.
+     * Content codings are compared using their canonical enum values.
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Str\SB\Casing::toLower() To normalize content coding names.
+     * @uses \FireHub\Adapter\HTTP\Header\Coding\Content\Value::content() To retrieve canonical content codings.
      *
      * @param \FireHub\Adapter\HTTP\Header\Coding\Content\Value $encoding <p>
      * Declared response content coding.
@@ -248,13 +264,13 @@ final readonly class Factory {
      */
     private function isEncodingAvailable (Encoding $encoding, array $available_encodings):bool {
 
-        $name = Runtime\Str\SB\Casing::toLower($encoding->value());
+        $content = $encoding->content();
 
-        if ($name === 'identity')
+        if ($content === Content::IDENTITY)
             return true;
 
         foreach ($available_encodings as $available_encoding)
-            if ($name === Runtime\Str\SB\Casing::toLower($available_encoding->value()))
+            if ($content === $available_encoding->content())
                 return true;
 
         return false;
