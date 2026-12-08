@@ -59,8 +59,8 @@ final readonly class Selection {
      * @param \FireHub\Adapter\HTTP\Negotiation\Preference $language_preference <p>
      * Effective language preference.
      * </p>
-     * @param \FireHub\Adapter\HTTP\Negotiation\Preference $encoding_preference <p>
-     * Effective content coding preference.
+     * @param null|\FireHub\Adapter\HTTP\Negotiation\Preference $encoding_preference [optional] <p>
+     * Effective content coding preference, or null when content coding negotiation has not been performed.
      * </p>
      *
      * @throws \FireHub\Adapter\HTTP\Negotiation\Exception\InvalidSelectionException
@@ -72,7 +72,7 @@ final readonly class Selection {
         private Representation $representation,
         private Preference $media_type_preference,
         private Preference $language_preference,
-        private Preference $encoding_preference
+        private ?Preference $encoding_preference
     ) {
 
         if (!$media_type_preference->isAcceptable())
@@ -85,7 +85,7 @@ final readonly class Selection {
                 'The selected language preference must be acceptable.'
             );
 
-        if (!$encoding_preference->isAcceptable())
+        if ($encoding_preference !== null && !$encoding_preference->isAcceptable())
             throw new InvalidSelectionException(
                 'The selected content coding preference must be acceptable.'
             );
@@ -148,7 +148,21 @@ final readonly class Selection {
     }
 
     /**
-     * ### Returns the selected content coding
+     * ### Checks if content coding negotiation has been performed
+     * @since 1.0.0
+     *
+     * @return bool True if a content coding has been negotiated, false otherwise.
+     */
+    public function hasEncoding ():bool {
+
+        return $this->encoding_preference !== null;
+
+    }
+
+    /**
+     * ### Returns the negotiated content coding
+     *
+     * Returns null when content coding negotiation has not been performed.
      *
      * <code>
      * $selection->encoding()->value(); // gzip
@@ -158,11 +172,13 @@ final readonly class Selection {
      *
      * @uses \FireHub\Adapter\HTTP\Negotiation\Representation::encoding() To retrieve the representation content coding.
      *
-     * @return \FireHub\Adapter\HTTP\Header\Coding\Content\Value Selected content coding.
+     * @return null|\FireHub\Adapter\HTTP\Header\Coding\Content\Value Selected content coding.
      */
-    public function encoding ():Encoding {
+    public function encoding ():?Encoding {
 
-        return $this->representation->encoding();
+        return $this->encoding_preference === null
+            ? null
+            : $this->representation->encoding();
 
     }
 
@@ -205,6 +221,8 @@ final readonly class Selection {
     /**
      * ### Returns the effective content coding preference
      *
+     * Returns null when content coding negotiation has not been performed.
+     *
      * <code>
      * $selection->encodingPreference()->weight(); // 900
      * $selection->encodingPreference()->specificity(); // 1
@@ -212,9 +230,9 @@ final readonly class Selection {
      *
      * @since 1.0.0
      *
-     * @return \FireHub\Adapter\HTTP\Negotiation\Preference Effective content coding preference.
+     * @return null|\FireHub\Adapter\HTTP\Negotiation\Preference Effective content coding preference.
      */
-    public function encodingPreference ():Preference {
+    public function encodingPreference ():?Preference {
 
         return $this->encoding_preference;
 
@@ -249,7 +267,7 @@ final readonly class Selection {
         /** @var int<1, 1000000000> */
         return $this->media_type_preference->weight()
             * $this->language_preference->weight()
-            * $this->encoding_preference->weight();
+            * ($this->encoding_preference?->weight() ?? 1000);
 
     }
 
@@ -262,6 +280,8 @@ final readonly class Selection {
      *
      * Equally, preferred selections are not considered preferred over one another, allowing the original
      * server declaration order to be preserved.
+     *
+     * Content coding specificity is compared only when both selections contain an effective content coding preference.
      *
      * <code>
      * $first = new Selection(
@@ -311,6 +331,9 @@ final readonly class Selection {
             return true;
 
         if ($selection->language_preference->isMoreSpecificThan($this->language_preference))
+            return false;
+
+        if ($this->encoding_preference === null || $selection->encoding_preference === null)
             return false;
 
         return $this->encoding_preference->isMoreSpecificThan($selection->encoding_preference);
