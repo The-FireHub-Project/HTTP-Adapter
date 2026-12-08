@@ -13,6 +13,8 @@
 
 namespace FireHub\Adapter\HTTP\Header\Coding;
 
+use FireHub\Core\Meta\Enum\Compression\Format;
+
 /**
  * ### Known HTTP Content Codings
  *
@@ -74,5 +76,53 @@ enum Content:string {
      * @since 1.0.0
      */
     case IDENTITY = 'identity';
+
+    /**
+     * ### Resolves HTTP content coding from a compression format
+     *
+     * Returns the HTTP content coding corresponding to the supplied compression format.
+     *
+     * Raw DEFLATE does not have a corresponding standard HTTP content coding.
+     * @since 1.0.0
+     *
+     * @param \FireHub\Core\Meta\Enum\Compression\Format $format <p>
+     * Compression format to resolve.
+     * </p>
+     *
+     * @return null|self Corresponding HTTP content coding, or null if no corresponding coding exists.
+     */
+    public static function fromCompressionFormat (Format $format):?self {
+
+        return match ($format) {
+            Format::GZIP => self::GZIP,
+            Format::ZLIB => self::DEFLATE,
+            Format::DEFLATE => null,
+            Format::BROTLI => self::BR,
+            Format::ZSTANDARD => self::ZSTD
+        };
+
+    }
+
+    /**
+     * ### Resolves the corresponding compression format
+     *
+     * Returns the compression format associated with this HTTP content coding.
+     *
+     * Content codings without a corresponding compression format in the Core compression catalog return null.
+     * @since 1.0.0
+     *
+     * @return null|\FireHub\Core\Meta\Enum\Compression\Format Corresponding compression format, or null if none exists.
+     */
+    public function compressionFormat ():?Format {
+
+        return match ($this) {
+            self::GZIP => Format::GZIP,
+            self::DEFLATE => Format::ZLIB,
+            self::BR => Format::BROTLI,
+            self::ZSTD => Format::ZSTANDARD,
+            self::COMPRESS, self::IDENTITY => null
+        };
+
+    }
 
 }

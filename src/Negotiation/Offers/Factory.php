@@ -175,11 +175,11 @@ final readonly class Factory {
      * Declarative content negotiation metadata.
      * </p>
      *
-     * @return non-empty-list<null|\FireHub\Adapter\HTTP\Header\Language\Tag> Available response languages.
+     * @return array{null}|list<\FireHub\Adapter\HTTP\Header\Language\Tag> Available response languages.
      */
     private function resolveLanguages (Metadata $metadata):array {
 
-        /** @var non-empty-list<null|\FireHub\Adapter\HTTP\Header\Language\Tag> */
+        /** @var array{null}|list<\FireHub\Adapter\HTTP\Header\Language\Tag> */
         return $metadata->hasLanguages()
             ? $metadata->languages()
             : [null];

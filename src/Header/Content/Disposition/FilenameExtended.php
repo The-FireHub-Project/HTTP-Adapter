@@ -139,7 +139,7 @@ final readonly class FilenameExtended extends Parameter {
             );
 
         /** @var array{0: non-empty-string, 1: non-empty-string, 2: non-empty-string} $parts */
-        $filename = Runtime\Encoding::rawUrlDecode($parts[2]);
+        $filename = Runtime\Encoding::rawUrlDecode($parts[2]); // @phpstan-ignore varTag.type
 
         return new self($filename);
 
