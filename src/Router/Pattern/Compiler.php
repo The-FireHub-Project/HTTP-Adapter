@@ -19,6 +19,7 @@ use FireHub\Routing\Pattern\Segment\ {
     Literal, Parameter
 };
 use FireHub\Routing\Route\Parameter\Name;
+use FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException;
 use FireHub\Runtime;
 
 /**
@@ -41,11 +42,16 @@ final readonly class Compiler {
      *
      * Named parameters are associated with their corresponding constraints when available.
      *
+     * Every configured constraint must reference an existing route parameter.
+     *
      * The root HTTP route pattern is represented by an empty segmented routing pattern.
      * @since 1.0.0
      *
+     * @uses \FireHub\Adapter\HTTP\Router\Pattern::parameters() To retrieve declared route parameters.
      * @uses \FireHub\Adapter\HTTP\Router\Pattern::canonicalSegments() To retrieve canonical URI segments.
+     * @uses \FireHub\Runtime\Arr\Inspection::inArray() To validate route parameter references.
      * @uses \FireHub\Runtime\Str\SB\Regex::match() To identify named parameter segments.
+     * @uses \FireHub\Runtime\Str\SB\Access::part() To extract route parameter names.
      *
      * @param \FireHub\Adapter\HTTP\Router\Pattern $pattern <p>
      * Validated HTTP route pattern.
@@ -54,9 +60,20 @@ final readonly class Compiler {
      * Constraints associated with named route parameters.
      * </p>
      *
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a constraint references
+     * an undefined route parameter.
+     *
      * @return \FireHub\Routing\Pattern\Segmented Compiled routing pattern.
      */
     public function compile (Pattern $pattern, array $constraints = []):Segmented {
+
+        foreach ($constraints as $parameter => $constraint)
+            if (!Runtime\Arr\Inspection::inArray(
+                $pattern->parameters(),
+                $parameter
+            )) throw new InvalidRouteConstraintException(
+                "Route parameter '$parameter' does not exist."
+            );
 
         $segments = [];
 

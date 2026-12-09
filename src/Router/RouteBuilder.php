@@ -22,10 +22,7 @@ use FireHub\Routing\Constraint\ {
     Integer, Number
 };
 use FireHub\Routing\Route\Name;
-use FireHub\Adapter\HTTP\Router\Exception\ {
-    InvalidRouteConstraintException, RouteBuilderAlreadyBuiltException
-};
-use FireHub\Runtime;
+use FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException;
 use Closure;
 
 /**
@@ -46,7 +43,7 @@ use Closure;
  *
  * $route = $builder
  *     ->name(new Name('users.show'))
- *     ->middleware(new AuthenticationMiddleware())
+ *     ->middleware(AuthenticationMiddleware::class)
  *     ->build();
  * </code>
  *
@@ -335,25 +332,28 @@ final class RouteBuilder {
      *
      * Creates a route from the current configuration and prevents further modifications to this builder.
      *
-     * Route response attributes are compiled into immutable response metadata during route construction.
+     * Route patterns and their associated parameter constraints are compiled into transport-independent routing
+     * representations during route construction.
+     *
+     * Route response attributes are compiled into immutable response metadata.
      *
      * <code>
      * $route = $builder->build();
      *
+     * $route->pattern();
      * $route->responseMetadata();
      * </code>
      *
      * @since 1.0.0
      *
      * @uses self::assertConfigurable() To ensure the builder is not already built.
-     * @uses \FireHub\Runtime\Arr\Inspection::inArray() To validate route parameter constraints.
      * @uses \FireHub\Adapter\HTTP\Response\Metadata\Compiler::compile() To compile response attributes.
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
-     * is invalid.
+     * references an undefined route parameter.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -366,14 +366,6 @@ final class RouteBuilder {
         $this->assertConfigurable();
 
         $pattern = new Pattern($this->pattern);
-
-        foreach ($this->constraints as $parameter => $constraint)
-            if (!Runtime\Arr\Inspection::inArray(
-                $pattern->parameters(),
-                $parameter
-            )) throw new InvalidRouteConstraintException(
-                "Route parameter '$parameter' does not exist."
-            );
 
         $response_metadata = new ResponseMetadataCompiler()->compile(
             ...$this->response_attributes

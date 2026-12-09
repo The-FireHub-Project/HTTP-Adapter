@@ -113,6 +113,9 @@ final readonly class Route implements NamedRoute {
      * Route middleware class references in execution order.
      * </p>
      *
+     * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a constraint references an
+     * undefined route parameter.
+     *
      * @return void
      */
     public function __construct (

@@ -625,7 +625,7 @@ final class Router implements Handler {
      * );
      *
      * if ($route !== null)
-     *     echo $route->pattern()->value();
+     *     echo $route->httpPattern()->value();
      * </code>
      *
      * @since 1.0.0
