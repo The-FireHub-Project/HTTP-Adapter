@@ -82,7 +82,7 @@ final readonly class ControllerRegistrar {
      *
      * @since 1.0.0
      *
-     * @uses self:registerController() To register individual controller classes.
+     * @uses self::registerController() To register individual controller classes.
      *
      * @param class-string<\FireHub\Adapter\HTTP\Controller> ...$controllers <p>
      * Controller classes whose routes should be registered.
@@ -195,7 +195,7 @@ final readonly class ControllerRegistrar {
      *
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteHandlerException If the controller action is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If multiple constraints are
-     * declared for the same route parameter.
+     * declared for the same route parameter or a constraint references an undefined route parameter.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\RouteBuilderAlreadyBuiltException If the builder has already
      * been built.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
@@ -315,7 +315,7 @@ final readonly class ControllerRegistrar {
      *
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Constraint::parameter() To get the parameter name.
      * @uses \FireHub\Adapter\HTTP\Router\Attribute\Constraint::constraint() To get the constraint.
-     * @uses \FireHub\Runtime\Arr\Access::values() To remove duplicate constraints.
+     * @uses \FireHub\Runtime\Arr\Access::values() To reindex declared parameter constraints.
      *
      * @param ReflectionMethod $method <p>
      * Reflected controller action.
