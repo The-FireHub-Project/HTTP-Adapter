@@ -14,9 +14,9 @@
 namespace FireHub\Adapter\HTTP\Router;
 
 use FireHub\Core\Boundary\Routing\Storage;
+use FireHub\Adapter\HTTP\Router\Pattern\Specificity;
 use FireHub\Routing\ {
-    Storage\Map, Pattern\Specificity, Matcher\Segmented,
-    Router
+    Storage\Map, Matcher\Segmented, Router
 };
 
 /**
