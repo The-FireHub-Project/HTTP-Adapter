@@ -13,6 +13,7 @@
 
 namespace FireHub\Adapter\HTTP;
 
+use FireHub\Core\Boundary\Routing\Storage;
 use FireHub\Adapter\HTTP\Request\ {
     Method\Standard as RequestMethod, Target\Absolute, Target\Origin,
     Method
@@ -23,9 +24,10 @@ use FireHub\Adapter\HTTP\Response\ {
 };
 use FireHub\Adapter\HTTP\Header\Allow;
 use FireHub\Adapter\HTTP\Router\ {
-    Matcher\AllowedMethods, Storage\Map,
-    Dispatcher, Matcher, Route, RouteBuilder, Storage
+    Matcher\AllowedMethods,
+    Dispatcher, EngineFactory, Matcher, Route, RouteBuilder
 };
+use FireHub\Routing\Router as RoutingEngine;
 use FireHub\Routing\Route\Name;
 use Closure;
 
@@ -63,10 +65,12 @@ use Closure;
 final class Router implements Handler {
 
     /**
-     * ### Route storage
+     * ### Transport-independent routing engine
      * @since 1.0.0
+     *
+     * @var \FireHub\Routing\Router<\FireHub\Adapter\HTTP\Router\Route, \FireHub\Adapter\HTTP\Router\Input>
      */
-    private Storage $storage;
+    private RoutingEngine $engine;
 
     /**
      * ### Route matcher
@@ -84,8 +88,10 @@ final class Router implements Handler {
      * ### Constructor
      * @since 1.0.0
      *
-     * @param null|\FireHub\Adapter\HTTP\Router\Storage $storage [optional] <p>
-     * Route storage implementation, or null to use the default map-based storage.
+     * @uses \FireHub\Adapter\HTTP\Router\EngineFactory::create() To create the HTTP routing engine.
+     *
+     * @param null|\FireHub\Core\Boundary\Routing\Storage<\FireHub\Adapter\HTTP\Router\Route, \FireHub\Adapter\HTTP\Router\Input> $storage [optional] <p>
+     * Routing storage implementation, or null to use the default map-based storage.
      * </p>
      * @param \FireHub\Adapter\HTTP\Response\Resolver $resolver [optional] <p>
      * Response resolver responsible for converting route action results into HTTP responses.
@@ -102,13 +108,13 @@ final class Router implements Handler {
      * @return void
      */
     public function __construct (
-        ?Storage $storage = null, Resolver $resolver = new Chain,
-        Processor $processor = new Processor, ?EncodingProcessor $encoding_processor = null
+        ?Storage $storage = null, Resolver $resolver = new Chain, Processor $processor = new Processor,
+        ?EncodingProcessor $encoding_processor = null
     ) {
 
-        $this->storage = $storage ?? new Map;
+        $this->engine = new EngineFactory()->create($storage);
 
-        $this->matcher = new Matcher($this->storage);
+        $this->matcher = new Matcher($this->engine);
 
         $this->dispatcher = new Dispatcher(
             $resolver,
@@ -152,7 +158,7 @@ final class Router implements Handler {
      * @since 1.0.0
      *
      * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::build() To build the route.
-     * @uses \FireHub\Adapter\HTTP\Router\Storage::add() To register the route.
+     * @uses \FireHub\Routing\Router::add() To register the route.
      *
      * @param \FireHub\Adapter\HTTP\Request\Method $method <p>
      * HTTP request method.
@@ -172,11 +178,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -194,7 +195,7 @@ final class Router implements Handler {
 
         $configure?->__invoke($builder);
 
-        $this->storage->add(
+        $this->engine->add(
             $builder->build()
         );
 
@@ -226,11 +227,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -268,11 +264,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -310,11 +301,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -352,11 +338,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -394,11 +375,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -436,11 +412,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -480,11 +451,6 @@ final class Router implements Handler {
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRoutePatternException If the route path pattern is invalid.
      * @throws \FireHub\Adapter\HTTP\Router\Exception\InvalidRouteConstraintException If a route parameter constraint
      * is invalid.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteException If an equivalent route is already
-     * registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\DuplicateRouteNameException If a route with the same name is
-     * already registered.
-     * @throws \FireHub\Adapter\HTTP\Router\Exception\StorageFrozenException If the storage is frozen.
      * @throws \FireHub\Adapter\HTTP\Response\Metadata\Exception\UnsupportedAttributeException If an unsupported
      * response attribute is encountered.
      *
@@ -630,7 +596,7 @@ final class Router implements Handler {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\Storage::findByName() To retrieve the registered route.
+     * @uses \FireHub\Routing\Router::findByName() To retrieve the registered route.
      *
      * @param \FireHub\Routing\Route\Name $name <p>
      * Registered route name.
@@ -640,7 +606,7 @@ final class Router implements Handler {
      */
     public function route (Name $name):?Route {
 
-        return $this->storage->findByName($name);
+        return $this->engine->findByName($name);
 
     }
 
@@ -655,13 +621,13 @@ final class Router implements Handler {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\Storage::freeze() To freeze the route storage.
+     * @uses \FireHub\Routing\Router::freeze() To freeze the route storage.
      *
      * @return void
      */
     public function freeze ():void {
 
-        $this->storage->freeze();
+        $this->engine->freeze();
 
     }
 
@@ -676,13 +642,13 @@ final class Router implements Handler {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\Storage::isFrozen() To check if route storage is frozen.
+     * @uses \FireHub\Routing\Router::isFrozen() To check if route storage is frozen.
      *
      * @return bool True if route storage is frozen.
      */
     public function isFrozen ():bool {
 
-        return $this->storage->isFrozen();
+        return $this->engine->isFrozen();
 
     }
 
