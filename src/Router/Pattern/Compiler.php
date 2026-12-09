@@ -64,9 +64,10 @@ final readonly class Compiler {
 
             if (Runtime\Str\SB\Regex::match('/\A\{[A-Za-z_][A-Za-z0-9_]*}\z/', $segment)) {
 
-                $name = new Name(
-                    Runtime\Str\SB\Access::part($segment, 1, -1)
-                );
+                /** @var non-empty-string $value */
+                $value = Runtime\Str\SB\Access::part($segment, 1, -1);
+
+                $name = new Name($value);
 
                 $segments[] = new Parameter(
                     $name,
