@@ -13,13 +13,15 @@
 
 namespace FireHub\Adapter\HTTP\Router;
 
+use FireHub\Core\Boundary\Routing\Constraint;
 use FireHub\Adapter\HTTP\Request\Method;
 use FireHub\Adapter\HTTP\Response\ {
     Metadata\Compiler as ResponseMetadataCompiler, Attribute as ResponseAttribute,
 };
-use FireHub\Adapter\HTTP\Router\ {
-    Constraint\Integer, Constraint\Number, Route\Name
+use FireHub\Routing\Constraint\ {
+    Integer, Number
 };
+use FireHub\Routing\Route\Name;
 use FireHub\Adapter\HTTP\Router\Exception\ {
     InvalidRouteConstraintException, RouteBuilderAlreadyBuiltException
 };
@@ -64,7 +66,7 @@ final class RouteBuilder {
      * ### Route parameter constraints
      * @since 1.0.0
      *
-     * @var array<non-empty-string, \FireHub\Adapter\HTTP\Router\Constraint>
+     * @var array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>>
      */
     private array $constraints = [];
 
@@ -127,7 +129,7 @@ final class RouteBuilder {
      *
      * @uses \FireHub\Adapter\HTTP\Router\RouteBuilder::assertConfigurable() To ensure the builder is not already built.
      *
-     * @param \FireHub\Adapter\HTTP\Router\Route\Name $name <p>
+     * @param \FireHub\Routing\Route\Name $name <p>
      * Route name.
      * </p>
      *
@@ -165,7 +167,7 @@ final class RouteBuilder {
      * @param non-empty-string $parameter <p>
      * Route parameter name.
      * </p>
-     * @param \FireHub\Adapter\HTTP\Router\Constraint $constraint <p>
+     * @param \FireHub\Core\Boundary\Routing\Constraint<scalar> $constraint <p>
      * Parameter constraint.
      * </p>
      *

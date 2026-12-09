@@ -13,7 +13,7 @@
 
 namespace FireHub\Adapter\HTTP\Router\Attribute;
 
-use FireHub\Adapter\HTTP\Router\Constraint as RouteConstraint;
+use FireHub\Core\Boundary\Routing\Constraint as RouteConstraint;
 use Attribute;
 
 /**
@@ -50,7 +50,7 @@ final readonly class Constraint {
      * @param non-empty-string $parameter <p>
      * Route parameter name.
      * </p>
-     * @param \FireHub\Adapter\HTTP\Router\Constraint $constraint <p>
+     * @param \FireHub\Core\Boundary\Routing\Constraint<scalar> $constraint <p>
      * Constraint associated with the route parameter.
      * </p>
      *
@@ -92,7 +92,7 @@ final readonly class Constraint {
      *
      * @since 1.0.0
      *
-     * @return \FireHub\Adapter\HTTP\Router\Constraint Route parameter constraint.
+     * @return \FireHub\Core\Boundary\Routing\Constraint<scalar> Route parameter constraint.
      */
     public function constraint ():RouteConstraint {
 

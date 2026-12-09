@@ -440,7 +440,7 @@ final readonly class Matcher {
      * @since 1.0.0
      *
      * @uses \FireHub\Adapter\HTTP\Router\Route::constraints() To retrieve configured constraints.
-     * @uses \FireHub\Adapter\HTTP\Router\Constraint::convert() To convert validated parameter values.
+     * @uses \FireHub\Core\Boundary\Routing\Constraint::convert() To convert validated parameter values.
      *
      * @param \FireHub\Adapter\HTTP\Router\Route $route <p>
      * Matched route.

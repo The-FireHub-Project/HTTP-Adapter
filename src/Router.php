@@ -23,9 +23,10 @@ use FireHub\Adapter\HTTP\Response\ {
 };
 use FireHub\Adapter\HTTP\Header\Allow;
 use FireHub\Adapter\HTTP\Router\ {
-    Matcher\AllowedMethods, Route\Name, Storage\Map,
+    Matcher\AllowedMethods, Storage\Map,
     Dispatcher, Matcher, Route, RouteBuilder, Storage
 };
+use FireHub\Routing\Route\Name;
 use Closure;
 
 /**
@@ -631,7 +632,7 @@ final class Router implements Handler {
      *
      * @uses \FireHub\Adapter\HTTP\Router\Storage::findByName() To retrieve the registered route.
      *
-     * @param \FireHub\Adapter\HTTP\Router\Route\Name $name <p>
+     * @param \FireHub\Routing\Route\Name $name <p>
      * Registered route name.
      * </p>
      *

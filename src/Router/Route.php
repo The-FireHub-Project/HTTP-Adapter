@@ -13,9 +13,10 @@
 
 namespace FireHub\Adapter\HTTP\Router;
 
+use FireHub\Core\Boundary\Routing\Constraint;
 use FireHub\Adapter\HTTP\Request\Method;
 use FireHub\Adapter\HTTP\Response\Metadata;
-use FireHub\Adapter\HTTP\Router\Route\Name;
+use FireHub\Routing\Route\Name;
 use FireHub\Runtime;
 use Closure;
 
@@ -56,7 +57,7 @@ final readonly class Route {
      * ### Route parameter constraints
      * @since 1.0.0
      *
-     * @var array<non-empty-string, \FireHub\Adapter\HTTP\Router\Constraint>
+     * @var array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>>
      */
     private array $constraints;
 
@@ -80,13 +81,13 @@ final readonly class Route {
      * @param \FireHub\Adapter\HTTP\Router\Pattern $pattern <p>
      * Validated route pattern.
      * </p>
-     * @param null|\FireHub\Adapter\HTTP\Router\Route\Name $name <p>
+     * @param null|\FireHub\Routing\Route\Name $name <p>
      * Route name.
      * </p>
      * @param RouteHandler $handler <p>
      * Route handler.
      * </p>
-     * @param array<non-empty-string, \FireHub\Adapter\HTTP\Router\Constraint> $constraints <p>
+     * @param array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>> $constraints <p>
      * Route parameter constraints.
      * </p>
      * @param \FireHub\Adapter\HTTP\Response\Metadata $response_metadata <p>
@@ -185,7 +186,7 @@ final readonly class Route {
      *
      * @since 1.0.0
      *
-     * @return null|Name Route name.
+     * @return null|\FireHub\Routing\Route\Name Route name.
      */
     public function name ():?Name {
 
@@ -202,7 +203,7 @@ final readonly class Route {
      *
      * @since 1.0.0
      *
-     * @return array<non-empty-string, \FireHub\Adapter\HTTP\Router\Constraint> Parameter constraints.
+     * @return array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>> Parameter constraints.
      */
     public function constraints ():array {
 

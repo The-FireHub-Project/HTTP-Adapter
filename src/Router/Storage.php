@@ -14,7 +14,7 @@
 namespace FireHub\Adapter\HTTP\Router;
 
 use FireHub\Core\Boundary\Capability\Freezable;
-use FireHub\Adapter\HTTP\Router\Route\Name;
+use FireHub\Routing\Route\Name;
 use FireHub\Foundation\Uri\Component\Path;
 
 /**
@@ -128,7 +128,7 @@ interface Storage extends Freezable {
      *
      * @since 1.0.0
      *
-     * @param \FireHub\Adapter\HTTP\Router\Route\Name $name <p>
+     * @param \FireHub\Routing\Route\Name $name <p>
      * Name of the registered route.
      * </p>
      *

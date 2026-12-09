@@ -14,13 +14,14 @@
 namespace FireHub\Adapter\HTTP\Router\Storage;
 
 use FireHub\Adapter\HTTP\Router\ {
-    Route\Name, Route, Storage
+     Route, Storage
 };
 use FireHub\Foundation\DataStructure\ {
     Factory\MapFactory, Factory\SetFactory,
     Map as MapDS, Set as SetDS
 };
 use FireHub\Foundation\Uri\Component\Path;
+use FireHub\Routing\Route\Name;
 use FireHub\Adapter\HTTP\Router\Exception\ {
     DuplicateRouteException, DuplicateRouteNameException, StorageFrozenException
 };

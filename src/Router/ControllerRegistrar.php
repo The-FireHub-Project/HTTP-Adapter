@@ -21,7 +21,7 @@ use FireHub\Adapter\HTTP\Response\Attribute as ResponseAttribute;
 use FireHub\Adapter\HTTP\Router\Attribute\ {
     Constraint as ConstraintAttribute, Route as RouteAttribute, RoutePrefix, Middleware as MiddlewareAttribute
 };
-use FireHub\Adapter\HTTP\Router\Route\Name;
+use FireHub\Routing\Route\Name;
 use FireHub\Adapter\HTTP\Router\Exception\ {
     InvalidRouteConstraintException, InvalidRouteHandlerException
 };
@@ -206,13 +206,7 @@ final readonly class ControllerRegistrar {
      *
      * @return void
      */
-    private function registerAction (
-        string $controller,
-        ReflectionMethod $method,
-        ?string $prefix,
-        array $middleware,
-        array $response_attributes
-    ):void {
+    private function registerAction (string $controller, ReflectionMethod $method, ?string $prefix, array $middleware, array $response_attributes):void {
 
         $routes = $method->getAttributes(
             RouteAttribute::class,
