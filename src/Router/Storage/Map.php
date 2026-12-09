@@ -152,7 +152,7 @@ final class Map implements Storage {
      * @since 1.0.0
      *
      * @uses \FireHub\Adapter\HTTP\Router\Route::method() To identify method-specific routes.
-     * @uses \FireHub\Adapter\HTTP\Router\Route::pattern() To identify structural routes.
+     * @uses \FireHub\Adapter\HTTP\Router\Route::httpPattern() To identify structural pattern routes.
      * @uses \FireHub\Adapter\HTTP\Router\Pattern::signature() To identify structurally equivalent patterns.
      * @uses \FireHub\Adapter\HTTP\Router\Pattern::isDynamic() To select the appropriate route index.
      * @uses \FireHub\Foundation\Uri\Component\Path::canonicalSegments() To build a canonical path.
@@ -171,7 +171,7 @@ final class Map implements Storage {
         if ($this->frozen)
             throw new StorageFrozenException;
 
-        $pattern = $route->pattern();
+        $pattern = $route->httpPattern();
         $name = $route->name();
 
         $signature = $route->method()->value()

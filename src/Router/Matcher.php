@@ -211,8 +211,8 @@ final readonly class Matcher {
 
             if (
                 $this->compareSpecificity(
-                    $match->route()->pattern(),
-                    $best->route()->pattern()
+                    $match->route()->httpPattern(),
+                    $best->route()->httpPattern()
                 ) > 0
             ) $best = $match;
 
@@ -224,8 +224,8 @@ final readonly class Matcher {
 
             if (
                 $this->compareSpecificity(
-                    $match->route()->pattern(),
-                    $best->route()->pattern()
+                    $match->route()->httpPattern(),
+                    $best->route()->httpPattern()
                 ) === 0
             ) $best_matches[] = $match;
 
@@ -381,7 +381,7 @@ final readonly class Matcher {
         foreach ($this->storage->candidates($path) as $route) {
 
             $parameters = $this->matchSegments(
-                $route->pattern(),
+                $route->httpPattern(),
                 $segments
             );
 

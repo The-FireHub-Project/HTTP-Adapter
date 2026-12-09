@@ -13,9 +13,11 @@
 
 namespace FireHub\Adapter\HTTP\Router;
 
-use FireHub\Core\Boundary\Routing\Constraint;
+use FireHub\Core\Boundary\Routing\NamedRoute;
 use FireHub\Adapter\HTTP\Request\Method;
 use FireHub\Adapter\HTTP\Response\Metadata;
+use FireHub\Adapter\HTTP\Router\Pattern\Compiler;
+use FireHub\Routing\Pattern\Segmented;
 use FireHub\Routing\Route\Name;
 use FireHub\Runtime;
 use Closure;
@@ -26,7 +28,11 @@ use Closure;
  * Associates an HTTP request method and a validated route pattern with a handler responsible for producing an HTTP
  * response.
  *
- * A route handler may be a closure or the class name of an invokable controller.
+ * The original HTTP route pattern is compiled into a transport-independent routing representation during route
+ * construction.
+ *
+ * HTTP routes preserve transport-specific metadata, middleware, and request method information independently of
+ * the underlying routing engine.
  *
  * <code>
  * $route = new Route(
@@ -40,10 +46,13 @@ use Closure;
  *
  * $route->method();
  * $route->pattern();
+ * $route->httpPattern();
  * $route->handler();
  * </code>
  *
  * @since 1.0.0
+ *
+ * @implements \FireHub\Core\Boundary\Routing\NamedRoute<\FireHub\Routing\Pattern\Segmented>
  *
  * @phpstan-type RouteHandler (
  *     Closure(\FireHub\Adapter\HTTP\Router\ActionContext):mixed
@@ -51,7 +60,13 @@ use Closure;
  *     | array{class-string<\FireHub\Adapter\HTTP\Controller>, non-empty-string}
  * )
  */
-final readonly class Route {
+final readonly class Route implements NamedRoute {
+
+    /**
+     * ### Compiled routing pattern
+     * @since 1.0.0
+     */
+    private Segmented $compiled_pattern;
 
     /**
      * ### Route parameter constraints
@@ -73,19 +88,20 @@ final readonly class Route {
      * ### Constructor
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Arr\Access::values() To preserve insertion order.
+     * @uses \FireHub\Adapter\HTTP\Router\Pattern\Compiler::compile() To compile the HTTP route pattern.
+     * @uses \FireHub\Runtime\Arr\Access::values() To preserve middleware insertion order.
      *
      * @param \FireHub\Adapter\HTTP\Request\Method $method <p>
      * HTTP request method.
      * </p>
      * @param \FireHub\Adapter\HTTP\Router\Pattern $pattern <p>
-     * Validated route pattern.
-     * </p>
-     * @param null|\FireHub\Routing\Route\Name $name <p>
-     * Route name.
+     * Validated HTTP route pattern.
      * </p>
      * @param RouteHandler $handler <p>
      * Route handler.
+     * </p>
+     * @param null|\FireHub\Routing\Route\Name $name <p>
+     * Route name.
      * </p>
      * @param array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>> $constraints <p>
      * Route parameter constraints.
@@ -111,6 +127,11 @@ final readonly class Route {
 
         $this->constraints = $constraints;
 
+        $this->compiled_pattern = new Compiler()->compile(
+            $pattern,
+            $constraints
+        );
+
         $this->middleware = Runtime\Arr\Access::values($middleware);
 
     }
@@ -135,36 +156,44 @@ final readonly class Route {
     }
 
     /**
-     * ### Gets the route pattern
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @return \FireHub\Routing\Pattern\Segmented Compiled routing pattern.
+     */
+    public function pattern ():Segmented {
+
+        return $this->compiled_pattern;
+
+    }
+
+    /**
+     * ### Gets the original HTTP route pattern
+     *
+     * Returns the validated HTTP route pattern from which the transport-independent routing representation was
+     * compiled.
      *
      * <code>
-     * $route->pattern()->value();
+     * $route->httpPattern()->value();
      *
      * // '/users'
      * </code>
      *
      * @since 1.0.0
      *
-     * @return \FireHub\Adapter\HTTP\Router\Pattern Route pattern.
+     * @return \FireHub\Adapter\HTTP\Router\Pattern Original HTTP route pattern.
      */
-    public function pattern ():Pattern {
+    public function httpPattern ():Pattern {
 
         return $this->pattern;
 
     }
 
     /**
-     * ### Gets the route handler
-     *
-     * <code>
-     * $route->handler();
-     *
-     * // UserController::class or Closure
-     * </code>
+     * @inheritDoc
      *
      * @since 1.0.0
-     *
-     * @return RouteHandler Route handler.
      */
     public function handler ():Closure|string|array {
 
@@ -195,12 +224,40 @@ final readonly class Route {
     }
 
     /**
-     * ### Gets route parameter constraints
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     */
+    public function isNamed ():bool {
+
+        return $this->name !== null;
+
+    }
+
+    /**
+     * @inheritDoc
      *
      * <code>
-     * $constraints = $route->constraints();
+     * $route->signature();
+     *
+     * // 'GET:segmented:L5:users'
      * </code>
      *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Adapter\HTTP\Request\Method::value() To retrieve the HTTP request method.
+     * @uses \FireHub\Routing\Pattern\Segmented::signature() To retrieve the structural pattern signature.
+     */
+    public function signature ():string {
+
+        return $this->method->value().':'.$this->compiled_pattern->signature();
+
+    }
+
+    /**
+     * ### Gets route parameter constraints
+     *
+     * Returns the constraints originally associated with the HTTP route parameters.
      * @since 1.0.0
      *
      * @return array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>> Parameter constraints.
