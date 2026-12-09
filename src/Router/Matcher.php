@@ -13,6 +13,7 @@
 
 namespace FireHub\Adapter\HTTP\Router;
 
+use FireHub\Core\Boundary\Routing\MatchResult;
 use FireHub\Adapter\HTTP\Request\ {
     Method\Standard, Method
 };
@@ -79,6 +80,8 @@ final readonly class Matcher {
      *
      * HEAD requests fall back to a matching GET route when no explicit HEAD route is available among the most
      * specific matching routes.
+     *
+     * Successful routing results are returned directly without reconstructing the matched route or its parameters.
      * @since 1.0.0
      *
      * @uses self::bestMatches() To retrieve the most specific matching routes.
@@ -92,9 +95,10 @@ final readonly class Matcher {
      * HTTP request path.
      * </p>
      *
-     * @return null|\FireHub\Adapter\HTTP\Router\RouteMatch Matched HTTP route or null.
+     * @return null|\FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> Successful HTTP
+     * route match, or null if no route matches.
      */
-    public function match (Method $method, Path $path):?RouteMatch {
+    public function match (Method $method, Path $path):?MatchResult {
 
         $input = new Input($method, $path);
 
@@ -102,10 +106,7 @@ final readonly class Matcher {
 
         foreach ($matches as $match)
             if ($this->filter->accepts($match->route(), $input))
-                return new RouteMatch(
-                    $match->route(),
-                    $match->parameters()
-                );
+                return $match;
 
         if ($method->value() !== Standard::HEAD->value)
             return null;
@@ -114,10 +115,7 @@ final readonly class Matcher {
 
         foreach ($matches as $match)
             if ($this->filter->accepts($match->route(), $fallback))
-                return new RouteMatch(
-                    $match->route(),
-                    $match->parameters()
-                );
+                return $match;
 
         return null;
 

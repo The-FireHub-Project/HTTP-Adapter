@@ -13,6 +13,7 @@
 
 namespace FireHub\Adapter\HTTP\Router;
 
+use FireHub\Core\Boundary\Routing\MatchResult;
 use FireHub\Adapter\HTTP\Middleware\Pipeline;
 use FireHub\Adapter\HTTP\ {
     Controller, ExecutionContext, Response
@@ -112,11 +113,11 @@ final readonly class Dispatcher {
      *
      * @uses self::execute() To execute and resolve the route handler.
      * @uses self::encode() To process final response content encoding.
-     * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::route() To retrieve the matched route.
+     * @uses \FireHub\Core\Boundary\Routing\MatchResult() To retrieve the matched route.
      * @uses \FireHub\Adapter\HTTP\Router\Route::middleware() To retrieve route middleware.
      * @uses \FireHub\Adapter\HTTP\Middleware\Pipeline::handle() To execute the middleware pipeline.
      *
-     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * @param \FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> $match <p>
      * Matched HTTP route.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
@@ -129,7 +130,7 @@ final readonly class Dispatcher {
      *
      * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
-    public function dispatch (RouteMatch $match, ExecutionContext $context):Response {
+    public function dispatch (MatchResult $match, ExecutionContext $context):Response {
 
         $middleware = $match->route()->middleware();
 
@@ -171,7 +172,7 @@ final readonly class Dispatcher {
      * @uses \FireHub\Adapter\HTTP\Negotiation\Offers\Factory::create() To create server representations.
      * @uses \FireHub\Adapter\HTTP\Negotiation\Negotiator::negotiateOrFail() To select a representation.
      *
-     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * @param \FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> $match <p>
      * Matched HTTP route.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
@@ -186,7 +187,7 @@ final readonly class Dispatcher {
      *
      * @return null|\FireHub\Adapter\HTTP\Negotiation\Selection Selected representation, or null if not negotiated.
      */
-    private function negotiate (RouteMatch $match, ExecutionContext $context):?Selection {
+    private function negotiate (MatchResult $match, ExecutionContext $context):?Selection {
 
         $metadata = $match->route()->responseMetadata()->negotiation();
 
@@ -234,7 +235,7 @@ final readonly class Dispatcher {
      * @uses \FireHub\Adapter\HTTP\Response\Resolver::resolve() To resolve the action result.
      * @uses \FireHub\Adapter\HTTP\Response\Metadata\Processor::process() To apply response metadata.
      *
-     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * @param \FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> $match <p>
      * Matched HTTP route.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
@@ -248,7 +249,7 @@ final readonly class Dispatcher {
      *
      * @return \FireHub\Adapter\HTTP\Response Resulting HTTP response.
      */
-    private function execute (RouteMatch $match, ExecutionContext $context):Response {
+    private function execute (MatchResult $match, ExecutionContext $context):Response {
 
         $metadata = $match->route()->responseMetadata();
 
@@ -301,8 +302,8 @@ final readonly class Dispatcher {
      * The returned value is not required to be an HTTP response.
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::route() To retrieve the matched route.
-     * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::parameters() To retrieve the route parameters.
+     * @uses \FireHub\Core\Boundary\Routing\MatchResult() To retrieve the matched route.
+     * @uses \FireHub\Core\Boundary\Routing\MatchResult::parameters() To retrieve the route parameters.
      * @uses \FireHub\Adapter\HTTP\Router\Route::handler() To retrieve the route handler.
      * @uses \FireHub\Adapter\HTTP\ExecutionContext::scope() To retrieve the current dependency injection scope.
      * @uses \FireHub\Runtime\DataIs::string() To determine whether the route handler is a controller class.
@@ -310,7 +311,7 @@ final readonly class Dispatcher {
      * @uses \FireHub\Container\Scope::get() To resolve the controller instance.
      * @uses \FireHub\Container\Scope::invoke() To invoke the resolved controller action.
      *
-     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * @param \FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> $match <p>
      * Matched HTTP route.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
@@ -325,7 +326,7 @@ final readonly class Dispatcher {
      *
      * @return mixed Returned route action value.
      */
-    private function invoke (RouteMatch $match, ExecutionContext $context, ActionContext $action_context):mixed {
+    private function invoke (MatchResult $match, ExecutionContext $context, ActionContext $action_context):mixed {
 
         $handler = $match->route()->handler();
 
@@ -401,7 +402,7 @@ final readonly class Dispatcher {
      * @param \FireHub\Adapter\HTTP\Response $response <p>
      * Final HTTP response.
      * </p>
-     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
+     * @param \FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> $match <p>
      * Matched HTTP route.
      * </p>
      * @param \FireHub\Adapter\HTTP\ExecutionContext $context <p>
@@ -415,7 +416,7 @@ final readonly class Dispatcher {
      *
      * @return \FireHub\Adapter\HTTP\Response Processed HTTP response.
      */
-    private function encode (Response $response, RouteMatch $match, ExecutionContext $context):Response {
+    private function encode (Response $response, MatchResult $match, ExecutionContext $context):Response {
 
         if ($this->encoding_processor === null)
             return $response;

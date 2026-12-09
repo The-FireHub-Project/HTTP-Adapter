@@ -13,6 +13,7 @@
 
 namespace FireHub\Adapter\HTTP\Router;
 
+use FireHub\Core\Boundary\Routing\MatchResult;
 use FireHub\Adapter\HTTP\ {
     ExecutionContext, Request
 };
@@ -61,8 +62,8 @@ final readonly class ActionContext {
      * @param \FireHub\Adapter\HTTP\ExecutionContext $execution <p>
      * HTTP execution context.
      * </p>
-     * @param \FireHub\Adapter\HTTP\Router\RouteMatch $match <p>
-     * Matched HTTP route.
+     * @param \FireHub\Core\Boundary\Routing\MatchResult<\FireHub\Adapter\HTTP\Router\Route> $match <p>
+     * Successful HTTP route match.
      * </p>
      * @param null|\FireHub\Adapter\HTTP\Negotiation\Selection $negotiation [optional] <p>
      * Selected HTTP representation, or null if no representation has been selected.
@@ -72,7 +73,7 @@ final readonly class ActionContext {
      */
     public function __construct (
         private ExecutionContext $execution,
-        private RouteMatch $match,
+        private MatchResult $match,
         private ?Selection $negotiation = null
     ) {}
 
@@ -104,7 +105,7 @@ final readonly class ActionContext {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::route() To retrieve the matched route.
+     * @uses \FireHub\Routing\MatchResult::route() To retrieve the matched route.
      *
      * @return \FireHub\Adapter\HTTP\Router\Route Matched route.
      */
@@ -125,13 +126,40 @@ final readonly class ActionContext {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::parameters() To retrieve matched parameters.
+     * @uses \FireHub\Routing\MatchResult::parameters() To retrieve matched parameters.
      *
      * @return array<non-empty-string, scalar> Matched route parameters.
      */
     public function parameters ():array {
 
         return $this->match->parameters();
+
+    }
+
+    /**
+     * ### Checks whether a matched route parameter exists
+     *
+     * Determines whether the specified parameter is available in the current route match.
+     *
+     * <code>
+     * $context->hasParameter('id');
+     *
+     * // true
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Core\Boundary\Routing\MatchResult::hasParameter() To check parameter existence.
+     *
+     * @param non-empty-string $name <p>
+     * Route parameter name.
+     * </p>
+     *
+     * @return bool True if the route parameter exists.
+     */
+    public function hasParameter (string $name):bool {
+
+        return $this->match->hasParameter($name);
 
     }
 
@@ -148,7 +176,7 @@ final readonly class ActionContext {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Adapter\HTTP\Router\RouteMatch::parameter() To retrieve the parameter value.
+     * @uses \FireHub\Routing\MatchResult::parameter() To retrieve the parameter value.
      *
      * @param non-empty-string $name <p>
      * Parameter name.
