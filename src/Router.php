@@ -14,6 +14,7 @@
 namespace FireHub\Adapter\HTTP;
 
 use FireHub\Core\Boundary\Routing\Storage;
+use FireHub\Core\Boundary\Capability\Freezable;
 use FireHub\Adapter\HTTP\Request\ {
     Method\Standard as RequestMethod, Target\Absolute, Target\Origin,
     Method
@@ -62,7 +63,7 @@ use Closure;
  *
  * @phpstan-import-type RouteHandler from \FireHub\Adapter\HTTP\Router\Route
  */
-final class Router implements Handler {
+final readonly class Router implements Handler, Freezable {
 
     /**
      * ### Transport-independent routing engine
@@ -611,28 +612,30 @@ final class Router implements Handler {
     }
 
     /**
-     * ### Freezes route registration
-     *
-     * Prevents further modifications to the underlying route storage.
+     * {@inheritDoc}
      *
      * <code>
      * $router->freeze();
+     *
+     * $router->isFrozen();
+     *
+     * // true
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Routing\Router::freeze() To freeze the route storage.
-     *
-     * @return void
+     * @uses \FireHub\Routing\Router::freeze() To freeze the underlying routing engine.
      */
-    public function freeze ():void {
+    public function freeze ():self {
 
         $this->engine->freeze();
+
+        return $this;
 
     }
 
     /**
-     * ### Checks whether route registration is frozen
+     * {@inheritDoc}
      *
      * <code>
      * if ($router->isFrozen()) {
@@ -643,8 +646,6 @@ final class Router implements Handler {
      * @since 1.0.0
      *
      * @uses \FireHub\Routing\Router::isFrozen() To check if route storage is frozen.
-     *
-     * @return bool True if route storage is frozen.
      */
     public function isFrozen ():bool {
 
