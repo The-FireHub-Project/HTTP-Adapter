@@ -69,14 +69,6 @@ final readonly class Route implements NamedRoute {
     private Segmented $compiled_pattern;
 
     /**
-     * ### Route parameter constraints
-     * @since 1.0.0
-     *
-     * @var array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>>
-     */
-    private array $constraints;
-
-    /**
      * ### Route middleware
      * @since 1.0.0
      *
@@ -127,8 +119,6 @@ final readonly class Route implements NamedRoute {
         private Metadata $response_metadata = new Metadata,
         string ...$middleware
     ) {
-
-        $this->constraints = $constraints;
 
         $this->compiled_pattern = new Compiler()->compile(
             $pattern,
@@ -254,20 +244,6 @@ final readonly class Route implements NamedRoute {
     public function signature ():string {
 
         return $this->method->value().':'.$this->compiled_pattern->signature();
-
-    }
-
-    /**
-     * ### Gets route parameter constraints
-     *
-     * Returns the constraints originally associated with the HTTP route parameters.
-     * @since 1.0.0
-     *
-     * @return array<non-empty-string, \FireHub\Core\Boundary\Routing\Constraint<scalar>> Parameter constraints.
-     */
-    public function constraints ():array {
-
-        return $this->constraints;
 
     }
 
